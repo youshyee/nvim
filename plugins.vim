@@ -106,7 +106,7 @@ call plug#begin('~/.config/nvim/plugged')
 
 	" Markdown
 	" Plug 'iamcco/markdown-preview.nvim', { 'do': { -> mkdp#util#install() }, 'for': ['markdown', 'vim-plug']}
-	Plug 'suan/vim-instant-markdown', {'for': 'markdown'}
+	Plug 'instant-markdown/vim-instant-markdown', {'for': 'markdown'}
 	Plug 'dhruvasagar/vim-table-mode', { 'on': 'TableModeToggle' }
 	Plug 'mzlogin/vim-markdown-toc', { 'for': ['gitignore', 'markdown'] }
 	Plug 'dkarter/bullets.vim'
