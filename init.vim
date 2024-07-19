@@ -48,7 +48,9 @@ if !exists('g:vscode') " vim only
 	" color desert
 	" color deus
 	" color molokai
-	" color tokyonight
+	" color tokyonight-moon
+	" color codemonkey
+	color aurora
 	" color darkplus
 	" color gruvbox
 	" color ayu

@@ -105,8 +105,9 @@ call plug#begin('~/.config/nvim/plugged')
 	Plug 'metakirby5/codi.vim'
 
 	" Markdown
-	" Plug 'iamcco/markdown-preview.nvim', { 'do': { -> mkdp#util#install() }, 'for': ['markdown', 'vim-plug']}
-	Plug 'instant-markdown/vim-instant-markdown', {'for': 'markdown'}
+	Plug 'iamcco/markdown-preview.nvim', { 'do': { -> mkdp#util#install() }, 'for': ['markdown', 'vim-plug']}
+	" Plug 'instant-markdown/vim-instant-markdown', {'for': 'markdown'}
+" Plug 'instant-markdown/vim-instant-markdown', {'for': 'markdown', 'do': 'yarn install'}
 	Plug 'dhruvasagar/vim-table-mode', { 'on': 'TableModeToggle' }
 	Plug 'mzlogin/vim-markdown-toc', { 'for': ['gitignore', 'markdown'] }
 	Plug 'dkarter/bullets.vim'
@@ -182,7 +183,10 @@ source $HOME/.config/nvim/plugconfig/which-key.vim
 source $HOME/.config/nvim/plugconfig/airline.vim
 source $HOME/.config/nvim/plugconfig/gitgutter.vim
 source $HOME/.config/nvim/plugconfig/fugitive.vim
-source $HOME/.config/nvim/plugconfig/instantmarkdownpreview.vim
+
+source $HOME/.config/nvim/plugconfig/markdownpreview.vim
+
+" source $HOME/.config/nvim/plugconfig/instantmarkdownpreview.vim
 source $HOME/.config/nvim/plugconfig/coc.vim
 source $HOME/.config/nvim/plugconfig/vimtablemode.vim
 source $HOME/.config/nvim/plugconfig/fzf.vim
