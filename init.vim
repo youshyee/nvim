@@ -44,8 +44,9 @@ if !exists('g:vscode') " vim only
 	set termguicolors " enable true colors support
 	let $NVIM_TUI_ENABLE_TRUE_COLOR=1
 	" color dracula
+	color  codemonkey
 	" color desert
-	color deus
+	" color deus
 	" color molokai
 	" color tokyonight
 	" color darkplus
