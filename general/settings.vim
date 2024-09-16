@@ -63,6 +63,7 @@ set wildmenu
 set wrap
 syntax on
 set showtabline=2 " always show tabline
+set termguicolors
 
 silent !mkdir -p ~/.config/nvim/tmp/backup
 silent !mkdir -p ~/.config/nvim/tmp/undo

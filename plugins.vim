@@ -137,7 +137,8 @@ call plug#begin('~/.config/nvim/plugged')
 
 	" For general writing
 	Plug 'junegunn/goyo.vim' " toggle <leader>gy go to zenmode
-	Plug 'ap/vim-css-color'
+	" Plug 'ap/vim-css-color'
+	Plug 'norcalli/nvim-colorizer.lua'
 
 	" Bookmarks
 	"Plug 'kshenoy/vim-signature'
@@ -202,6 +203,7 @@ source $HOME/.config/nvim/plugconfig/maximizer.vim
 
 " source $HOME/.config/nvim/plugconfig/werewolf.vim
 
+source $HOME/.config/nvim/plugconfig/colorizer.vim
 source $HOME/.config/nvim/plugconfig/tabular.vim
 source $HOME/.config/nvim/plugconfig/rainbow.vim
 source $HOME/.config/nvim/plugconfig/ranger.vim

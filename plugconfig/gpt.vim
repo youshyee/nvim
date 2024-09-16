@@ -55,5 +55,10 @@ require("gpt").setup({
     noremap = true,
     desc = "[G]pt [P]rompt"
   })
+  vim.keymap.set('i', '<C-g>o', require('gpt').prompto1, {
+    silent = true,
+    noremap = true,
+    desc = "[G]pt [P]rompt"
+  })
 EOF
 
