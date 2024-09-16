@@ -1,6 +1,6 @@
 
 " ===
-" === polyglot.vim
+" === polyglot.vim for languages syntax highlighting
 " ===
 " let g:polyglot_disabled = ['csv']
 

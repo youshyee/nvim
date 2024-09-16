@@ -102,7 +102,7 @@ call plug#begin('~/.config/nvim/plugged')
 	"Plug 'plytophogy/vim-virtualenv', { 'for' :['python', 'vim-plug'] }
 	" Plug 'tweekmonster/braceless.vim'
 	" Interactive code
-	Plug 'metakirby5/codi.vim'
+	" Plug 'metakirby5/codi.vim'
 
 	" Markdown
 	Plug 'iamcco/markdown-preview.nvim', { 'do': { -> mkdp#util#install() }, 'for': ['markdown', 'vim-plug']}
@@ -191,7 +191,7 @@ source $HOME/.config/nvim/plugconfig/markdownpreview.vim
 source $HOME/.config/nvim/plugconfig/coc.vim
 source $HOME/.config/nvim/plugconfig/vimtablemode.vim
 source $HOME/.config/nvim/plugconfig/fzf.vim
-source $HOME/.config/nvim/plugconfig/codi.vim
+" source $HOME/.config/nvim/plugconfig/codi.vim
 source $HOME/.config/nvim/plugconfig/vimbookmark.vim
 source $HOME/.config/nvim/plugconfig/undotree.vim
 source $HOME/.config/nvim/plugconfig/multicursor.vim

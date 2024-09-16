@@ -1,8 +1,5 @@
 " -- Attaches to every FileType mode
 "
-lua <<EOF
-require 'colorizer'.setup()
-EOF
 
 " -- Attach to certain Filetypes, add special configuration for `html`
 " -- Use `background` for everything else.
@@ -38,3 +35,7 @@ EOF
 "   '!vim'; -- Exclude vim from highlighting.
 "   -- Exclusion Only makes sense if '*' is specified!
 " }
+"
+lua <<EOF
+require 'colorizer'.setup()
+EOF
