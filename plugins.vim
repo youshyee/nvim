@@ -137,6 +137,7 @@ call plug#begin('~/.config/nvim/plugged')
 	" For general writing
 	Plug 'junegunn/goyo.vim' " toggle <leader>gy go to zenmode
 	Plug 'ap/vim-css-color'
+	Plug 'github/copilot.vim'
 
 	" Bookmarks
 	"Plug 'kshenoy/vim-signature'
