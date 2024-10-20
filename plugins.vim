@@ -48,6 +48,8 @@ call plug#begin('~/.config/nvim/plugged')
 	Plug 'folke/tokyonight.nvim'
 	Plug 'morhetz/gruvbox'
 	Plug 'tomasr/molokai'
+	Plug 'vim-scripts/fcitx.vim'
+
 	" Plug 'jonstoler/werewolf.vim'
 
 	" Swap windows
