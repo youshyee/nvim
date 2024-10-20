@@ -45,7 +45,7 @@ call plug#begin('~/.config/nvim/plugged')
 	" Plug 'ajmwagar/vim-deus'
 	Plug 'crusoexia/vim-dracula'
 	Plug 'lunarvim/colorschemes'
-	Plug 'folke/tokyonight.nvim'
+	" Plug 'folke/tokyonight.nvim'
 	" Plug 'morhetz/gruvbox'
 	" Plug 'tomasr/molokai'
 	" Plug 'jonstoler/werewolf.vim'
@@ -153,7 +153,7 @@ call plug#begin('~/.config/nvim/plugged')
 	" See what keys do like in emacs
 	Plug 'liuchengxu/vim-which-key'
 
-	Plug 'mhinz/vim-startify'
+	" Plug 'mhinz/vim-startify'
 
 	" Other visual enhancement
 	" Plug 'ryanoasis/vim-devicons'

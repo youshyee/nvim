@@ -41,21 +41,18 @@ source $HOME/.config/nvim/functions.vim
 
 source $HOME/.config/nvim/plugins.vim
 
-if !exists('g:vscode') " vim only
-	set termguicolors " enable true colors support
-	let $NVIM_TUI_ENABLE_TRUE_COLOR=1
-	" color dracula
-	" color desert
-	" color deus
-	" color molokai
-	color tokyonight
-	" color darkplus
-	" color gruvbox
-	" color ayu
-	" color xcodelighthc
-	hi NonText ctermfg=gray guifg=grey10
-	" exec AirlineTheme alduin
-endif
+set termguicolors " enable true colors support
+let $NVIM_TUI_ENABLE_TRUE_COLOR=1
+" color dracula
+" color desert
+" color deus
+color slate
+" color darkplus
+" color gruvbox
+" color ayu
+" color xcodelighthc
+hi NonText ctermfg=gray guifg=grey10
+" exec AirlineTheme alduin
 
 " ===
 " === Necessary Commands to Execute
