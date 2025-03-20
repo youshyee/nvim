@@ -21,7 +21,7 @@ func! CompileRunGcc()
 		elseif &filetype == 'python'
 			set splitbelow
 			:sp
-			:term $HOME/.local/bin/pythonvim %
+			:term $HOME/.local/bin/pythonnvim %
 		elseif &filetype == 'html'
 			silent! exec "!".g:mkdp_browser." % &"
 		elseif &filetype == 'markdown'
@@ -38,28 +38,4 @@ func! CompileRunGcc()
 			:sp
 			:term go run .
 		endif
-endfunc
-
-func! Pandocmd2beamer()
-	if &filetype == 'markdown'
-		exec "w"
-		exec"!pandoc % -f markdown -t beamer -o %<.pdf"
-	endif
-endfunc
-
-func! Pandocmd2pdf()
-	if &filetype == 'markdown'
-		exec "w"
-		exec"!pandoc % -f markdown -t pdf -o %<.pdf"
-	endif
-endfunc
-
-func! Getpdf()
-	if &filetype == 'markdown'
-		:call Pandocmd2pdf()
-	elseif &filetype == 'tex'
-		exec "w"
-		exec "!pdflatex %"
-		exec "!rm %<.aux %<.log"
-	endif
 endfunc

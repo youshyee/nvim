@@ -13,7 +13,7 @@ set timeoutlen=500
 let g:which_key_use_floating_win = 1
 let g:which_key_floating_relative_win = 1
 " let g:which_key_flatten = 0
-let g:which_key_floating_opts = { 'width': '-5' , 'height': '-2','row':'2','col':'5' }
+let g:which_key_floating_opts = { 'width': '-3' , 'height': '-2','row':'2','col':'5' }
 " " Change the colors if you want
 highlight default link WhichKey          Operator
 highlight default link WhichKeySeperator DiffAdded
@@ -25,45 +25,50 @@ highlight default link WhichKeyDesc      Function
 " autocmd  FileType which_key set laststatus=0 noshowmode noruler
 " 			\| autocmd BufLeave <buffer> set laststatus=2 noshowmode ruler
 
-
 " Single mappings
 "
 
 let g:which_key_map[';' ] = [ ':Commands'                  , 'cmd search'             ]
-let g:which_key_map['O' ] = ['RangerNewTab'                , 'newtab ranger'   ]
-let g:which_key_map['[' ] = [ 'bprevious'                  , 'previous-buffer' ]
-let g:which_key_map['\' ] = ['<Plug>(coc-format)'          , 'format'          ]
-let g:which_key_map[']' ] = [ 'bnext'                      , 'next-buffer'     ]
+
+let g:which_key_map['o' ] = [':RangerNewTab'                , 'newtab ranger'   ]
+let g:which_key_map['O' ] = [':Ranger'                     , 'ranger'          ]
 let g:which_key_map['b' ] = [':Buffers'                    , 'open buffers'    ]
-let g:which_key_map['c' ] = [ ':set spell!'                , 'spell check'     ]
 let g:which_key_map['f' ] = [ ':Files'                     , 'search files'    ]
 let g:which_key_map['h' ] = [ ':History'                   , 'recent open'     ]
+let g:which_key_map['t' ] = [ ':tabnew'                   , 'new tab'     ]
+
 let g:which_key_map['k' ] = [ ':call Show_documentation()' , 'show doc'        ]
 let g:which_key_map['l' ] = [ ':Lines'                     , 'line search'     ]
-let g:which_key_map['n' ] = [ ':Snippets'                       , 'snippets'             ]
-let g:which_key_map['o' ] = [':Ranger'                     , 'ranger'          ]
+let g:which_key_map['n' ] = [ ':Snippets'                  , 'snippets'             ]
 let g:which_key_map['q' ] = [':bdelete'                    , 'delete buffer'   ]
+
 let g:which_key_map['r' ] = [ '<C-W>v'                     , 'split right'     ]
+let g:which_key_map['R' ] = [ ':vsplit term://zsh'         , 'split term'     ]
+
 let g:which_key_map['u' ] = [ ':UndotreeToggle'            , 'undo tree'       ]
 let g:which_key_map['y' ] = [ ':CocList -A --normal yank'  , 'yank list'       ]
+
+let g:which_key_map['[' ] = [ 'bprevious'                  , 'previous-buffer' ]
+let g:which_key_map[']' ] = [ 'bnext'                      , 'next-buffer'     ]
+let g:which_key_map['\' ] = ['<Plug>(coc-format)'          , 'Format'          ]
 let g:which_key_map['z' ] = [ 'Goyo'                       , 'zen'             ]
 
 " Group mappings
 " a is for actions
 let g:which_key_map.a = {
 			\ 'name' : '+actions'                      ,
-			\ 'A' : ['<Plug>(coc-codeaction-selected)' , 'coc vaction'       ] ,
-			\ 'P' : [':call Pandocmd2beamer()'         , 'get beamer'        ] ,
-			\ 'V' : [':Codi!'                          , 'codi off'          ] ,
-			\ 'a' : ['<Plug>(coc-codeaction)'          , 'coc action'        ] ,
-			\ 's' : ['<Plug>(coc-translator-p)'        , 'translation'       ] ,
-			\ 'n' : [':UltiSnipsEdit'        , 'edit snippets'       ] ,
-			\ 'm' : ['<Plug>MarkdownPreviewToggle'         , 'MD preview'        ] ,
-			\ 'p' : [':call Getpdf()'                  , 'get pdf'           ] ,
-			\ 'r' : [':call CompileRunGcc()'           , 'run'               ] ,
-			\ 't' : [':TableModeToggle'                , 'table mode!'       ] ,
-			\ 'd' : [':AsyncRun debugcpfile'           , 'debug config copy' ] ,
-			\ 'v' : [':Codi'                           , 'codi on'           ] ,
+			\ 'A' : ['<Plug>(coc-codeaction-selected)' , 'coc vaction'       ]   ,
+			\ 'a' : ['<Plug>(coc-codeaction)'          , 'coc action'        ]   ,
+			\ 's' : ['<Plug>(coc-translator-p)'        , 'translation'       ]   ,
+			\ 'm' : ['<Plug>MarkdownPreviewToggle'     , 'MD preview'        ]   ,
+			\ 'r' : [':call CompileRunGcc()'           , 'run'               ]   ,
+			\ 't' : [':TableModeToggle'                , 'table mode!'       ]   ,
+			\ 'd' : [':AsyncRun debugcpfile'           , 'debug config copy' ]   ,
+			\ 'c' : [':set spell!'                     , 'Spell Check'        ]  ,
+			\ 'n' : [':UltiSnipsEdit'                  , 'edit snippets'       ] ,
+			\ 'v' : [':e /home/youshyee/.config/nvim/init.vim'                  , 'edit nvim'       ] ,
+			\ 'i' : [':e /home/youshyee/.config/i3/config'                  , 'edit i3'       ] ,
+			\ 'z' : [':e /home/youshyee/.config/zsh/zshrc'                  , 'edit zsh'       ] ,
 			\ }
 
 
@@ -179,21 +184,20 @@ let g:which_key_map.j = {
 			\ }
 
 " t is for terminal
-let g:which_key_map.t = {
-			\ 'name' : '+terminal'          ,
-			\ 'f' : [':FloatermNew fzf'     , 'fzf'                                                ] ,
-			\ 'h' : [':FloatermNew htop'    , 'htop'                                               ] ,
-			\ 'n' : [':FloatermNew node'    , 'node'                                               ] ,
-			\ 'p' : [':FloatermNew ipython' , 'python'                                             ] ,
-			\ 'P' : [':FloatermNew /home/youshyee/.miniconda/envs/pytorch/bin/ipython' , 'ipython' ] ,
-			\ 'm' : [':FloatermNew neomutt' , 'mail'                                               ] ,
-			\ 'r' : [':FloatermNew ranger'  , 'ranger'                                             ] ,
-			\ 't' : [':FloatermToggle'      , 'toggle'                                             ] ,
-			\ 'v' : [':vsplit term://zsh'  , 'vsplit term'                                         ] ,
-			\ }
-
-" T is for terminal
 let g:which_key_map.T = {
+    \ 'name' : '+terminal',
+    \ 'f' : [':FloatermNew fzf', 'fzf'],
+    \ 'h' : [':FloatermNew htop', 'htop'],
+    \ 'n' : [':FloatermNew node', 'node'],
+    \ 'p' : [':FloatermNew /home/youshyee/anaconda3/envs/torch/bin/ipython3', 'Python torch env'],
+    \ 'P' : [':FloatermNew /home/youshyee/.local/bin/pythonnvim', 'Python current env'],
+    \ 'r' : [':FloatermNew ranger', 'ranger'],
+    \ 't' : [':FloatermToggle', 'toggle'],
+    \ 'v' : [':vsplit term://zsh', 'vsplit term'],
+    \ }
+
+" T is for tabline
+let g:which_key_map.x = {
 			\ 'name' : '+tabline'          ,
 			\ 'b' : [':XTabListBuffers'    , 'list buffers' ] ,
 			\ 'd' : [':XTabCloseBuffer'    , 'close buffer' ] ,
