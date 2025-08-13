@@ -59,10 +59,9 @@ let g:which_key_map.a = {
 			\ 'name' : '+actions'                      ,
 			\ 'A' : ['<Plug>(coc-codeaction-selected)' , 'coc vaction'       ]   ,
 			\ 'a' : ['<Plug>(coc-codeaction)'          , 'coc action'        ]   ,
-			\ 's' : ['<Plug>(coc-translator-p)'        , 'translation'       ]   ,
+			\ 't' : ['<Plug>(coc-translator-p)'        , 'Translation'       ]   ,
 			\ 'm' : ['<Plug>MarkdownPreviewToggle'     , 'MD preview'        ]   ,
 			\ 'r' : [':call CompileRunGcc()'           , 'run'               ]   ,
-			\ 't' : [':TableModeToggle'                , 'table mode!'       ]   ,
 			\ 'd' : [':AsyncRun debugcpfile'           , 'debug config copy' ]   ,
 			\ 'c' : [':set spell!'                     , 'Spell Check'        ]  ,
 			\ 'n' : [':UltiSnipsEdit'                  , 'edit snippets'       ] ,
@@ -70,6 +69,15 @@ let g:which_key_map.a = {
 			\ 'i' : [':e /home/youshyee/.config/i3/config'                  , 'edit i3'       ] ,
 			\ 'z' : [':e /home/youshyee/.config/zsh/zshrc'                  , 'edit zsh'       ] ,
 			\ }
+
+" c is for chatgpt
+let g:which_key_map.c = {
+			\ 'name' : '+AI chat' ,
+			\ 'q' : [':QwenPrompt',       'Qwen3'              ] ,
+			\ 't' : ['QwenThinkPrompt',       'Qwen3 Thinking'              ] ,
+			\ 'c' : ['QwenCodePrompt',       'Coder'              ] ,
+			\ }
+
 
 
 " d is for debug
@@ -158,7 +166,7 @@ let g:which_key_map.g = {
 			\ 'u' : ['<Plug>(GitGutterUndoHunk)'      , 'undo hunk'       ] ,
 			\ }
 
-" p is for language server protocol
+" j is for language server protocol
 let g:which_key_map.j = {
 			\ 'name' : '+lsp'                            ,
 			\ '.' : [':CocConfig'                        , 'config'          ] ,

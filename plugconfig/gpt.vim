@@ -7,104 +7,98 @@
 lua <<EOF
 -- chat gpt
 require("gpt").setup({
-      api_key = os.getenv("ARK_API_KEY"),
+      api_key = os.getenv("MODELSCOPE_API_KEY"),
+      ali_api_key = os.getenv("ALI_API_KEY"),
     })
   opts = { silent = true, noremap = true }
 
--- VISUAL WITH PROMPT
--- ds3 select line with instructions
-  vim.keymap.set('v', '<C-g>p', require('gpt').visual_prompt, {
-    silent = false,
-    noremap = true,
-    desc = "[G]pt [P]rompt"
-  })
-  -- r1 selectline  with instructions
-  vim.keymap.set('v', '<C-g>P', require('gpt').visual_promptdsr1, {
-    silent = false,
-    noremap = true,
-    desc = "[G]pt [P]rompt"
-  })
+--
+vim.api.nvim_create_user_command(
+    'QwenPrompt',
+    function()
+        require('gpt').prompt()
+    end,
+    { desc = 'Runs Qwen3 with prompt' }
+)
+vim.api.nvim_create_user_command(
+    'QwenThinkPrompt',
+    function()
+        require('gpt').promptthink()
+    end,
+    { desc = 'Runs Qwen3 think with prompt' }
+)
+vim.api.nvim_create_user_command(
+    'QwenCodePrompt',
+    function()
+        require('gpt').promptcode()
+    end,
+    { desc = 'Runs Qwen3 Coder with prompt' }
+)
+-- -- VISUAL WITH PROMPT
+vim.keymap.set('v', '<C-g>p', require('gpt').visual_prompt, {
+  silent = false,
+  noremap = true,
+  desc = "Visual Prompt with Qwen3"
+})
+vim.keymap.set('v', '<C-g>P', require('gpt').visual_prompt_think, {
+  silent = false,
+  noremap = true,
+  desc = "Visual Prompt with Qwen3 Thinking"
+})
 
--- VISUAL NO PROMPT
--- ds3 rewrite this line
-  vim.keymap.set('v', '<C-g>r', require('gpt').visual_optimize, {
-    silent = true,
-    noremap = true,
-    desc = "[G]pt [R]ewrite"
-  })
-  -- ds3 optimize code
-  vim.keymap.set('v', '<C-g>c', require('gpt').visual_code, {
-    silent = false,
-    noremap = true,
-    desc = "[G]pt [P]rompt"
-  })
-  -- ds3 explain the code
-  vim.keymap.set('v', '<C-g>k', require('gpt').visual_code_explain, {
-    silent = false,
-    noremap = true,
-    desc = "[G]pt [P]rompt"
-  })
-  -- r1 optimize code
-  vim.keymap.set('v', '<C-g>C', require('gpt').visual_coder1, {
-    silent = false,
-    noremap = true,
-    desc = "[G]pt [P]rompt"
-  })
-  -- ds3 translate
-  vim.keymap.set('v', '<C-g>t', require('gpt').visual_translate, {
-    silent = false,
-    noremap = true,
-    desc = "[G]pt [P]rompt"
-  })
+-- Predefined Visual Prompts
+  -- translation
+vim.keymap.set('v', '<C-g>t', require('gpt').visual_translate, {
+  silent = true,
+  noremap = true,
+  desc = "EN to CN trans or vice versa"
+})
+-- prompt refine
+vim.keymap.set('v', '<C-g>m', require('gpt').visual_promptengineer, {
+  silent = true,
+  noremap = true,
+  desc = "Model prompt refine"
+})
 
-  -- ds3 translate
-  vim.keymap.set('v', '<C-g>m', require('gpt').visual_promptengineer, {
-    silent = false,
-    noremap = true,
-    desc = "[G]pt [P]rompt"
-  })
-  -- English academic rewrite
-  vim.keymap.set('v', '<C-g>w', require('gpt').visual_rewrite, {
-    silent = false,
-    noremap = true,
-    desc = "[G]pt [P]rompt"
-  })
-  -- Doubao english gammar check
-  vim.keymap.set('v', '<C-g>g', require('gpt').visual_grammarcheck, {
-    silent = false,
-    noremap = true,
-    desc = "[G]pt [P]rompt"
-  })
+-- grammar correction
+vim.keymap.set('v', '<C-g>g', require('gpt').visual_grammar, {
+  silent = true,
+  noremap = true,
+  desc = "Grammar Correction"
+})
 
+-- content refine
+vim.keymap.set('v', '<C-g>r', require('gpt').visual_content_refine, {
+  silent = true,
+  noremap = true,
+  desc = "Content refine in CN"
+})
 
-  -- NORMAL Mode PROMPT
-  vim.keymap.set('n', '<C-g>p', require('gpt').promptds3, {
-    silent = true,
-    noremap = true,
-    desc = "[G]pt [P]rompt"
-  })
-  vim.keymap.set('n', '<C-g>P', require('gpt').promptdsr1, {
-    silent = true,
-    noremap = true,
-    desc = "[G]pt [P]rompt"
-  })
+-- paper refine
+vim.keymap.set('v', '<C-g>R', require('gpt').visual_paper_refine, {
+  silent = true,
+  noremap = true,
+  desc = "Acdamic paper refine in EN"
+})
 
-  -- vim.keymap.set('n', '<C-g>c', require('gpt').cancel, {
-  --   silent = true,
-  --   noremap = true,
-  --   desc = "[G]pt [C]ancel"
-  -- })
+-- code refine
+vim.keymap.set('v', '<C-g>c', require('gpt').visual_code_refine, {
+  silent = true,
+  noremap = true,
+  desc = "code refine in CN"
+})
 
+vim.keymap.set('v', '<C-g>C', require('gpt').visual_code_refine_think, {
+  silent = true,
+  noremap = true,
+  desc = "code refine in CN"
+})
 
-  -- INSERT Mode PROMPT
-  vim.keymap.set('i', '<C-g>p', require('gpt').promptds3, {
-    silent = true,
-    noremap = true,
-    desc = "[G]pt [P]rompt"
-  })
-  vim.keymap.set('i', '<C-g>P', require('gpt').promptdsr1, {
-    silent = true,
-    noremap = true,
-    desc = "[G]pt [P]rompt"
-  })
-EOF
+-- code explain
+vim.keymap.set('v', '<C-g>k', require('gpt').visual_code_explain, {
+  silent = true,
+  noremap = true,
+  desc = "code explain in CN"
+})
+
+-- EOF
