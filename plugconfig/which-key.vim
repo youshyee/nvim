@@ -30,8 +30,8 @@ highlight default link WhichKeyDesc      Function
 
 let g:which_key_map[';' ] = [ ':Commands'                  , 'cmd search'             ]
 
-let g:which_key_map['o' ] = [':RangerNewTab'                , 'newtab ranger'   ]
-let g:which_key_map['O' ] = [':Ranger'                     , 'ranger'          ]
+let g:which_key_map['O' ] = [':RangerNewTab'                , 'newtab ranger'   ]
+let g:which_key_map['o' ] = [':Ranger'                     , 'ranger'          ]
 let g:which_key_map['b' ] = [':Buffers'                    , 'open buffers'    ]
 let g:which_key_map['f' ] = [ ':Files'                     , 'search files'    ]
 let g:which_key_map['h' ] = [ ':History'                   , 'recent open'     ]
@@ -50,7 +50,7 @@ let g:which_key_map['y' ] = [ ':CocList -A --normal yank'  , 'yank list'       ]
 
 let g:which_key_map['[' ] = [ 'bprevious'                  , 'previous-buffer' ]
 let g:which_key_map[']' ] = [ 'bnext'                      , 'next-buffer'     ]
-let g:which_key_map['\' ] = ['<Plug>(coc-format)'          , 'Format'          ]
+let g:which_key_map['\' ] = [':!ruff format %'              , 'Run Format'          ]
 let g:which_key_map['z' ] = [ 'Goyo'                       , 'zen'             ]
 
 " Group mappings

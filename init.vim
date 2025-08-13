@@ -46,12 +46,12 @@ let $NVIM_TUI_ENABLE_TRUE_COLOR=1
 " color codemonkey
 " color desert
 " color deus
-" color molokai
+color molokai
 " color tokyonight-moon
 " color codemonkey
 " color aurora
 " color darkplus
-color gruvbox
+" color gruvbox
 " color ayu
 " color xcodelighthc
 hi NonText ctermfg=gray guifg=grey10

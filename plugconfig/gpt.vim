@@ -38,6 +38,12 @@ require("gpt").setup({
     noremap = true,
     desc = "[G]pt [P]rompt"
   })
+  -- ds3 explain the code
+  vim.keymap.set('v', '<C-g>k', require('gpt').visual_code_explain, {
+    silent = false,
+    noremap = true,
+    desc = "[G]pt [P]rompt"
+  })
   -- r1 optimize code
   vim.keymap.set('v', '<C-g>C', require('gpt').visual_coder1, {
     silent = false,
