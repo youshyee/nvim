@@ -46,8 +46,11 @@ let $NVIM_TUI_ENABLE_TRUE_COLOR=1
 " color codemonkey
 " color desert
 " color deus
-color molokai
+" color molokai
 " color tokyonight-moon
+" color tokyonight
+" color kanagawa
+color catppuccin
 " color codemonkey
 " color aurora
 " color darkplus

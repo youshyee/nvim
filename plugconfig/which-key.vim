@@ -51,6 +51,7 @@ let g:which_key_map['y' ] = [ ':CocList -A --normal yank'  , 'yank list'       ]
 let g:which_key_map['[' ] = [ 'bprevious'                  , 'previous-buffer' ]
 let g:which_key_map[']' ] = [ 'bnext'                      , 'next-buffer'     ]
 let g:which_key_map['\' ] = [':!ruff format %'              , 'Run Format'          ]
+let g:which_key_map['|' ] = [':!ruff check --fix %'              , 'Run Codefix'          ]
 let g:which_key_map['z' ] = [ 'Goyo'                       , 'zen'             ]
 
 " Group mappings

@@ -11,6 +11,8 @@ call plug#begin('~/.config/nvim/plugged')
 	" Plug 'MunifTanjim/nui.nvim'
 	" Plug 'JackMort/ChatGPT.nvim'
 	Plug 'youshyee/gpt.nvim'
+	Plug 'catppuccin/nvim', { 'as': 'catppuccin' }
+	Plug 'rebelot/kanagawa.nvim'
 
 	" Change dates fast using <c-a> and <c-x> can change data
 	Plug 'tpope/vim-speeddating'
