@@ -90,7 +90,7 @@
 	"git.enableGlobalStatus": false,
 
 	//python right
-	"python.pythonPath":"pythonvim",
+	"python.pythonPath":"python",
 	"pyright.inlayHints.functionReturnTypes": false,
 	"pyright.inlayHints.variableTypes": false,
 	"html.format.enable": true,
