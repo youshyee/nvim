@@ -42,12 +42,19 @@ for lhs, rhs in pairs({
   gi = '<Plug>(coc-implementation)', gr = '<Plug>(coc-references)',
 }) do map('n', lhs, rhs, plug) end
 map('n', '<C-c>', '<Cmd>CocCommand<CR>')
-map({ 'x', 'o' }, 'if', '<Plug>(coc-funcobj-i)', plug)
-map({ 'x', 'o' }, 'af', '<Plug>(coc-funcobj-a)', plug)
+map({ 'x', 'o' }, 'if', '<Plug>(coc-funcobj-i)', { remap = true })
+map({ 'x', 'o' }, 'af', '<Plug>(coc-funcobj-a)', { remap = true })
 
 vim.api.nvim_create_user_command('Format', function() vim.fn['CocAction']('format') end, {})
 vim.api.nvim_create_user_command('Fold', function(opts) vim.fn['CocAction']('fold', unpack(opts.fargs)) end, { nargs = '?' })
 vim.api.nvim_create_user_command('OR', function() vim.fn['CocAction']('runCommand', 'editor.action.organizeImport') end, {})
-vim.api.nvim_create_autocmd('CursorHold', { callback = function() vim.fn['CocActionAsync']('highlight') end })
+vim.api.nvim_create_autocmd('CursorHold', { callback = function() pcall(vim.fn['CocActionAsync'], 'highlight') end })
 g.snips_author = 'Xinyu Yang'
 vim.opt.statusline:prepend("%{coc#status()}%{get(b:,'coc_current_function','')}")
+
+-- VimL wrapper so :call Show_documentation() and exists('*Show_documentation') keep working.
+vim.cmd([[
+function! Show_documentation()
+  lua Show_documentation()
+endfunction
+]])

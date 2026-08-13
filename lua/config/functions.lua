@@ -54,4 +54,11 @@ function CompileRunGcc()
   end
 end
 
-vim.keymap.set({ 'n', 'v', 'o' }, '<C-r>', '<Cmd>lua CompileRunGcc()<CR>')
+vim.keymap.set({ 'n', 'v', 'o' }, '<C-r>', ':call CompileRunGcc()<CR>')
+
+-- VimL wrapper so :call CompileRunGcc() and exists('*CompileRunGcc') keep working.
+vim.cmd([[
+function! CompileRunGcc()
+  lua CompileRunGcc()
+endfunction
+]])

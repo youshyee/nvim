@@ -37,4 +37,36 @@ vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'trailing whitespace   ' })
 vim.cmd('write! ' .. vim.fn.fnameescape(path))
 assert(vim.api.nvim_buf_get_lines(0, 0, 1, false)[1] == 'trailing whitespace')
 vim.fn.delete(path)
+
+-- Regression tests from the Lua-vs-Vimscript audit.
+assert(vim.fn.exists('*CompileRunGcc') == 1, 'CompileRunGcc VimL wrapper')
+assert(vim.fn.exists('*Show_documentation') == 1, 'Show_documentation VimL wrapper')
+assert(vim.fn.exists('*StartifyEntryFormat') == 1, 'StartifyEntryFormat VimL wrapper')
+assert(vim.fn.exists('*which_key#register') == 1, 'which_key autoload registered')
+assert(vim.fn.exists(':WhichKey') == 2, ':WhichKey command')
+-- insert-mode C-n must be coc completion, not an escape mapping
+local cn = vim.fn.maparg('<C-n>', 'i', false, true).rhs
+assert(cn:match('coc#pum#visible') ~= nil, 'insert C-n should be coc completion')
+-- mode coverage of noremap-style maps
+assert(vim.fn.maparg('<M-1>', 'v', false, true).rhs == '1gt', 'M-1 visual')
+assert(vim.fn.maparg('<M-1>', 'o', false, true).rhs == '1gt', 'M-1 operator')
+assert(vim.fn.maparg('\\p', 'v', false, true).rhs ~= '', 'backslash-p visual')
+assert(vim.fn.maparg('z/', 'o', false, true).rhs ~= '', 'z/ operator')
+assert(vim.fn.maparg("'", 'o', false, true).rhs == '<Plug>(easymotion-bd-f)', 'easymotion operator')
+assert(vim.fn.maparg('<Space>', 's', false, true).rhs ~= '', 'Space select mode')
+
+-- visual range behavior (matches the original :move/:join!/:TComment mappings)
+local function visual_behavior(keys, lines)
+  local path = vim.fn.tempname() .. '.tmp'
+  vim.fn.writefile(lines, path)
+  vim.cmd('silent edit ' .. vim.fn.fnameescape(path))
+  pcall(vim.cmd, 'silent! normal 3GVj' .. keys)
+  local after = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+  vim.fn.delete(path)
+  return table.concat(after, '\n')
+end
+assert(visual_behavior('K', { '1', '2', '3', '4', '5' }) == '1\n3\n4\n2\n5', 'visual K moves block up')
+assert(visual_behavior('J', { '1', '2', '3', '4', '5' }) == '1\n2\n5\n3\n4', 'visual J moves block down')
+assert(visual_behavior('|', { '1', '2', '3', '4', '5' }) == '1\n2\n34\n5', 'visual | joins block')
+
 print('Lua configuration smoke tests passed')

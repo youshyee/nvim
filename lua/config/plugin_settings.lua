@@ -50,7 +50,7 @@ g.copilot_filetypes = { md = false, tex = false, csv = false }
 g.EasyMotion_do_mapping = 0
 g.EasyMotion_do_shade = 0
 g.EasyMotion_smartcase = 1
-plugmap({ 'n', 'v' }, "'", '<Plug>(easymotion-bd-f)')
+plugmap({ 'n', 'v', 'o' }, "'", '<Plug>(easymotion-bd-f)')
 
 g.floaterm_keymap_toggle = '<F1>'
 g.floaterm_keymap_next = '<F2>'
@@ -136,17 +136,11 @@ g.goyo_width = 120
 g.goyo_linenr = 10
 g.goyo_height = '90%'
 
-g.highlightedyank_highlight_duration = 500
 g.Illuminate_delay = 550
 g.Illuminate_ftblacklist = { 'nerdtree' }
 g.Illuminate_ftwhitelist = { 'vim', 'sh', 'python' }
 g.Illuminate_highlightUnderCursor = 0
 vim.api.nvim_set_hl(0, 'illuminatedWord', { undercurl = true })
-
-g.instant_markdown_slow = 0
-g.instant_markdown_autostart = 0
-g.instant_markdown_autoscroll = 1
-g.instant_markdown_browser = 'brave-browser --new-window'
 
 g.mkdp_auto_start = 0
 g.mkdp_auto_close = 1
@@ -211,7 +205,7 @@ g.table_mode_disable_mappings = 1
 g.table_mode_cell_text_object_i_map = 'k<Bar>'
 g.table_mode_map_prefix = '\\t'
 g.tcomment_maps = 0
-cmd({ 'v', 'n' }, 'z/', 'TComment')
+map({ 'n', 'v', 'o' }, 'z/', ':TComment<CR>')
 cmd('n', 'z;', 'TCommentRight')
 
 g.UltiSnipsListSnippets = '<c-x><c-s>'
@@ -260,7 +254,7 @@ g.xtabline_settings = {
   icons = { pin = '📌', star = '*', book = '📖', lock = '🔒', hammer = '🔨', tick = '✔', cross = '✖', warning = '⚠', menu = '☰', apple = '🍎', linux = '🐧', windows = '⌘', git = '', palette = '🎨', lens = '🔍', flag = '🏁' },
 }
 g.xtabline_lazy = 1
-cmd('n', '\\p', 'XTabInfo')
+cmd({ 'n', 'v', 'o' }, '\\p', 'XTabInfo')
 
 g.windowswap_map_keys = 0
 g.AutoPairsMapSpace = 0

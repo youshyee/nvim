@@ -11,12 +11,12 @@ cmd(noremap_modes, 'Q', 'q')
 cmd(noremap_modes, 'S', 'w')
 cmd('n', '<C-s>', 'w', { silent = true })
 cmd('n', '<C-q>', 'q', { silent = true })
-map({ 'x', 's' }, '<', '<gv')
-map({ 'x', 's' }, '>', '>gv')
-cmd(noremap_modes, '<Bar>', 'join!')
+map('v', '<', '<gv')
+map('v', '>', '>gv')
+map(noremap_modes, '<Bar>', ':join!<CR>')
 
-map('x', 'K', "<Cmd>move '<-2<CR>gv-gv")
-map('x', 'J', "<Cmd>move '>+1<CR>gv-gv")
+map('x', 'K', ":move '<-2<CR>gv-gv")
+map('x', 'J', ":move '>+1<CR>gv-gv")
 map('n', 'K', '5k')
 map('n', 'J', '5j')
 map(noremap_modes, 'H', '0', { silent = true })
@@ -33,8 +33,8 @@ for _, mode in ipairs({ 'i', 'n' }) do
 end
 for _, direction in pairs({ h = 'h', j = 'j', k = 'k', l = 'l' }) do
   map('t', '<C-' .. direction .. '>', '<C-\\><C-n><C-w>' .. direction)
+  map('i', '<C-' .. direction .. '>', '<C-\\><C-n><C-w>' .. direction)
 end
-map('i', '<C-n>', '<C-\\><C-n>')
 map('t', '<C-n>', '<C-\\><C-n>')
 
 map(noremap_modes, '`', '~')
@@ -43,14 +43,14 @@ map('n', ',.', '<Esc>a<++><Esc>')
 vim.cmd('iabbrev ,. <++>')
 map('n', 'zx', '<Cmd>nohlsearch<CR>')
 
-cmd(noremap_modes, '<M-j>', 'resize +2', { silent = true })
-cmd(noremap_modes, '<M-k>', 'resize -2', { silent = true })
-cmd(noremap_modes, '<M-h>', 'vertical resize -2', { silent = true })
-cmd(noremap_modes, '<M-l>', 'vertical resize +2', { silent = true })
+cmd('n', '<M-j>', 'resize +2', { silent = true })
+cmd('n', '<M-k>', 'resize -2', { silent = true })
+cmd('n', '<M-h>', 'vertical resize -2', { silent = true })
+cmd('n', '<M-l>', 'vertical resize +2', { silent = true })
 cmd('n', '<Tab>', 'bnext', { silent = true })
 cmd('n', '<S-Tab>', 'bprevious', { silent = true })
 for i = 1, 10 do
-  map('n', '<M-' .. (i == 10 and 0 or i) .. '>', i .. 'gt')
+  map(noremap_modes, '<M-' .. (i == 10 and 0 or i) .. '>', i .. 'gt')
 end
 map(noremap_modes, 'n', 'nzzzv')
 map(noremap_modes, 'N', 'Nzzzv')

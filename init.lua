@@ -5,11 +5,20 @@ local config = vim.fn.stdpath('config')
 -- Machine-specific settings are intentionally loaded before plugin startup.
 local machine = config .. '/_machine_specific.lua'
 local machine_default = config .. '/default_configs/_machine_specific_default.lua'
+local machine_just_created = false
 if vim.fn.filereadable(machine) == 0 and vim.fn.filereadable(machine_default) == 1 then
   vim.fn.writefile(vim.fn.readfile(machine_default), machine)
+  machine_just_created = true
 end
 if vim.fn.filereadable(machine) == 1 then
   dofile(machine)
+end
+
+-- The original init.vim downloaded vim-plug on first run. autoload/plug.vim is
+-- committed to this repository, so instead of mutating the machine we only
+-- tell the user what to do when the file is missing.
+if vim.fn.filereadable(config .. '/autoload/plug.vim') == 0 then
+  vim.notify('vim-plug is missing: download autoload/plug.vim from https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim and run :PlugInstall', vim.log.levels.WARN)
 end
 
 vim.g.maplocalleader = '\\'
@@ -39,3 +48,9 @@ vim.opt.formatoptions:append('c')
 vim.cmd('colorscheme gruvbox')
 vim.api.nvim_set_hl(0, 'NonText', { ctermfg = 'gray', fg = 'grey10' })
 vim.cmd('nohlsearch')
+
+-- Open the machine-specific file when it has just been created, like the
+-- original init.vim did.
+if machine_just_created then
+  vim.cmd('edit ' .. machine)
+end

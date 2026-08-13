@@ -48,7 +48,12 @@ g.startify_session_persistence = 1
 g.webdevicons_enable_startify = 1
 g.startify_bookmarks = { { i = '~/.config/i3/config' }, { v = '~/.config/nvim/init.lua' }, { z = '~/.config/zsh/zshrc' } }
 g.startify_enable_special = 0
-_G.StartifyEntryFormat = function() return 'entry_path' end
+-- The plugin checks exists('*StartifyEntryFormat'), so a VimL function is required.
+vim.cmd([[
+function! StartifyEntryFormat()
+  return 'WebDevIconsGetFileTypeSymbol(absolute_path) ." ". entry_path'
+endfunction
+]])
 
 -- AsyncTasks picker from the original script-local implementation.
 local function async_task_fzf()
@@ -59,6 +64,10 @@ local function async_task_fzf()
     local name = what:match('^%s*(.-)%s*<')
     if name and name ~= '' then vim.cmd('AsyncTask ' .. vim.fn.fnameescape(name)) end
   end
-  vim.fn['fzf#run']({ source = source, sink = sink, options = '+m --nth 1 --inline-info --tac', layout = g.fzf_layout })
+  local opts = { source = source, sink = sink, options = '+m --nth 1 --inline-info --tac' }
+  for key, value in pairs(g.fzf_layout) do
+    opts[key] = value
+  end
+  vim.fn['fzf#run'](opts)
 end
 vim.api.nvim_create_user_command('AsyncTaskFzf', async_task_fzf, {})
