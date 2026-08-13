@@ -1,5 +1,9 @@
 ## <center>The My NeoVim Config </center>
 
+> This branch contains the **Lua** version of the configuration (migrated from
+> the original Vimscript on branch `master`). Run `tests/run.sh` for the
+> headless smoke tests.
+
 ## Install neovim at least 6.00 for copilot plugin
 
 See the install instruction at [here](https://github.com/neovim/neovim/wiki/Installing-Neovim)
@@ -23,7 +27,7 @@ See the install instruction at [here](https://github.com/neovim/neovim/wiki/Inst
 
 ### Config `Python` path
 - [ ] Well, make sure you have python
-- [ ] See `_machine_specific.vim`
+- [ ] See `_machine_specific.lua`
 
 ### setup copilot
 run `:Copilot setup` and activate the device

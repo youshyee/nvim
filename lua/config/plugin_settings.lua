@@ -1,0 +1,273 @@
+-- Plugin globals and legacy-plugin integration.
+local g = vim.g
+local map = vim.keymap.set
+local cmd = function(mode, lhs, command, opts)
+  opts = opts or {}
+  map(mode, lhs, '<Cmd>' .. command .. '<CR>', opts)
+end
+local plugmap = function(mode, lhs, rhs, opts)
+  opts = vim.tbl_extend('force', { remap = true }, opts or {})
+  map(mode, lhs, rhs, opts)
+end
+
+-- Plugin options previously sourced from plugconfig/*.vim.
+g.airline_powerline_fonts = 1
+g.airline_section_x = '%{ScrollStatus()} '
+local ok, value = pcall(vim.fn['airline#section#create_right'], { 'filetype' })
+if ok then g.airline_section_y = value end
+ok, value = pcall(vim.fn['airline#section#create'], {
+  '%#__accent_bold#%3l%#__restore__#/%L', ' ',
+  '%#__accent_bold#%3v%#__restore__#/%3{virtcol("$") - 1}',
+})
+if ok then g.airline_section_z = value end
+
+g.asyncrun_open = 6
+g.asynctasks_term_pos = 'bottom'
+g.asynctasks_extra_config = { '~/.config/nvim/utils/tasks.ini' }
+
+g.bullets_enabled_file_types = { 'markdown', 'text', 'gitcommit', 'scratch' }
+g.bullets_mapping_leader = 'z'
+
+g.closetag_filenames = '*.html,*.xhtml,*.phtml'
+g.closetag_xhtml_filenames = '*.xhtml,*.jsx'
+g.closetag_filetypes = 'html,xhtml,phtml'
+g.closetag_xhtml_filetypes = 'xhtml,jsx'
+g.closetag_emptyTags_caseSensitive = 0
+g.closetag_regions = {
+  ['typescript.tsx'] = 'jsxRegion,tsxRegion',
+  ['javascript.jsx'] = 'jsxRegion',
+}
+g.closetag_shortcut = '>'
+
+g.coc_global_extensions = {
+  'coc-sh', 'coc-texlab', 'coc-vimtex', 'coc-html', 'coc-json', 'coc-yank',
+  'coc-gitignore', 'coc-vimlsp', 'coc-lists', 'coc-git', 'coc-sourcekit',
+  'coc-translator', 'coc-yaml', 'coc-actions', 'coc-diagnostic', 'coc-prettier',
+  'coc-pyright', 'coc-syntax', 'coc-eslint', 'coc-tsserver',
+}
+g.copilot_filetypes = { md = false, tex = false, csv = false }
+
+g.EasyMotion_do_mapping = 0
+g.EasyMotion_do_shade = 0
+g.EasyMotion_smartcase = 1
+plugmap({ 'n', 'v' }, "'", '<Plug>(easymotion-bd-f)')
+
+g.floaterm_keymap_toggle = '<F1>'
+g.floaterm_keymap_next = '<F2>'
+g.floaterm_keymap_prev = '<F3>'
+g.floaterm_keymap_new = '<F4>'
+g.floaterm_gitcommit = 'floaterm'
+g.floaterm_autoinsert = 1
+g.floaterm_width = 0.8
+g.floaterm_height = 0.8
+g.floaterm_wintitle = 0
+g.floaterm_autoclose = 1
+
+cmd('n', '\\gb', 'Gblame')
+
+g.fzf_action = { ['ctrl-t'] = 'tab split', ['ctrl-x'] = 'split', ['ctrl-v'] = 'vsplit' }
+g.fzf_history_dir = '~/.local/share/fzf-history'
+g.fzf_buffers_jump = 1
+g.fzf_tags_command = 'ctags -R'
+g.fzf_layout = {
+  up = '~90%',
+  window = { width = 0.8, height = 0.8, yoffset = 0.5, xoffset = 0.5, highlight = 'Todo', border = 'sharp' },
+}
+vim.env.FZF_DEFAULT_OPTS = '--layout=reverse --inline-info'
+vim.env.FZF_DEFAULT_COMMAND = "rg --files --hidden --glob '!.git/**'"
+g.fzf_colors = {
+  fg = { 'fg', 'Normal' }, bg = { 'bg', 'Normal' }, hl = { 'fg', 'Comment' },
+  ['fg+'] = { 'fg', 'CursorLine', 'CursorColumn', 'Normal' },
+  ['bg+'] = { 'bg', 'CursorLine', 'CursorColumn' }, ['hl+'] = { 'fg', 'Statement' },
+  info = { 'fg', 'PreProc' }, border = { 'fg', 'Ignore' }, prompt = { 'fg', 'Conditional' },
+  pointer = { 'fg', 'Exception' }, marker = { 'fg', 'Keyword' }, spinner = { 'fg', 'Label' },
+  header = { 'fg', 'Comment' },
+}
+
+local function fzf_preview(opts, position)
+  if position then return vim.fn['fzf#vim#with_preview'](opts, position) end
+  return vim.fn['fzf#vim#with_preview'](opts)
+end
+vim.api.nvim_create_user_command('Files', function(opts)
+  vim.fn['fzf#vim#files'](opts.args, fzf_preview({ options = { '--layout=reverse', '--inline-info' } }), opts.bang and 1 or 0)
+end, { bang = true, nargs = '?', complete = 'dir' })
+vim.api.nvim_create_user_command('Rg', function(opts)
+  local query = opts.args
+  local escaped = vim.fn.shellescape(query)
+  local command = 'rg --column --line-number --hidden --smart-case --no-heading --color=always ' .. escaped
+  local preview = opts.bang and fzf_preview({ options = '--delimiter : --nth 4..' }, 'up:60%')
+    or fzf_preview({ options = '--delimiter : --nth 4.. -e' }, 'right:50%', '?')
+  vim.fn['fzf#vim#grep'](command, 1, preview, opts.bang and 1 or 0)
+end, { bang = true, nargs = '*' })
+local function ripgrep_fzf(query, fullscreen)
+  local fmt = 'rg --column --line-number --no-heading --color=always --smart-case %s || true'
+  local initial = string.format(fmt, vim.fn.shellescape(query))
+  local reload = string.format(fmt, '{q}')
+  local spec = { options = { '--phony', '--query', query, '--bind', 'change:reload:' .. reload } }
+  vim.fn['fzf#vim#grep'](initial, 1, fzf_preview(spec), fullscreen and 1 or 0)
+end
+vim.api.nvim_create_user_command('RG', function(opts)
+  ripgrep_fzf(opts.args, opts.bang)
+end, { bang = true, nargs = '*' })
+vim.keymap.set('i', '<C-x><C-f>', function()
+  return vim.fn['fzf#vim#complete#path']('rg --files')
+end, { expr = true })
+vim.keymap.set('i', '<C-x><C-p>', function()
+  return vim.fn['fzf#vim#complete#path']('locate /')
+end, { expr = true })
+vim.api.nvim_create_user_command('GGrep', function(opts)
+  local root = vim.fn.systemlist('git rev-parse --show-toplevel')[1]
+  local preview = fzf_preview({ dir = root })
+  vim.fn['fzf#vim#grep']('git grep --line-number ' .. vim.fn.shellescape(opts.args), 0, preview, opts.bang and 1 or 0)
+end, { bang = true, nargs = '*' })
+
+-- GitGutter.
+g.gitgutter_signs = 0
+g.gitgutter_map_keys = 0
+g.gitgutter_override_sign_column_highlight = 0
+g.gitgutter_preview_win_floating = 1
+vim.api.nvim_create_autocmd('BufWritePost', { callback = function() vim.cmd('GitGutter') end })
+cmd('n', '\\gf', 'GitGutterFold')
+cmd('n', '\\h', 'GitGutterPreviewHunk')
+cmd('n', '\\-', 'GitGutterPrevHunk')
+cmd('n', '\\=', 'GitGutterNextHunk')
+
+g.goyo_width = 120
+g.goyo_linenr = 10
+g.goyo_height = '90%'
+
+g.highlightedyank_highlight_duration = 500
+g.Illuminate_delay = 550
+g.Illuminate_ftblacklist = { 'nerdtree' }
+g.Illuminate_ftwhitelist = { 'vim', 'sh', 'python' }
+g.Illuminate_highlightUnderCursor = 0
+vim.api.nvim_set_hl(0, 'illuminatedWord', { undercurl = true })
+
+g.instant_markdown_slow = 0
+g.instant_markdown_autostart = 0
+g.instant_markdown_autoscroll = 1
+g.instant_markdown_browser = 'brave-browser --new-window'
+
+g.mkdp_auto_start = 0
+g.mkdp_auto_close = 1
+g.mkdp_refresh_slow = 0
+g.mkdp_command_for_global = 0
+g.mkdp_open_to_the_world = 0
+g.mkdp_open_ip = ''
+g.mkdp_browser = '/home/youshyee/.local/bin/privatebrowser'
+g.mkdp_echo_preview_url = 0
+g.mkdp_browserfunc = ''
+g.mkdp_preview_options = {
+  mkit = vim.empty_dict(), katex = vim.empty_dict(), uml = vim.empty_dict(), maid = vim.empty_dict(), disable_sync_scroll = 0,
+  sync_scroll_type = 'middle', hide_yaml_meta = 1, sequence_diagrams = vim.empty_dict(),
+  flowchart_diagrams = vim.empty_dict(), content_editable = false, disable_filename = 0, toc = vim.empty_dict(),
+}
+g.mkdp_markdown_css = ''
+g.mkdp_highlight_css = ''
+g.mkdp_port = ''
+g.mkdp_page_title = '「${name}」'
+g.mkdp_images_path = '/home/youshyee/.markdown_images'
+g.mkdp_filetypes = { 'markdown' }
+g.mkdp_theme = 'dark'
+g.mkdp_combine_preview = 0
+g.mkdp_combine_preview_auto_refresh = 1
+
+g.vmt_cycle_list_item_markers = 1
+g.vmt_fence_text = 'TOC'
+g.vmt_fence_closing_text = '/TOC'
+g.maximizer_set_default_mapping = 0
+g.maximizer_set_mapping_with_bang = 0
+
+g.python_highlight_all = 1
+g.vim_jsx_pretty_colorful_config = 1
+g.no_csv_maps = 1
+vim.cmd('set re=0')
+
+g.rainbow_pairs = { { '(', ')' }, { '[', ']' }, { '{', '}' } }
+g.rainbow_conf = {
+  guifgs = { '#858580', '#8FBCBB', '#D08770', '#A3BE8C', '#EBCB8B', '#B48EAD', '#80a880', '#887070' },
+  ctermfgs = { 'lightblue', 'lightyellow', 'lightcyan', 'lightmagenta' }, guis = { '' }, cterms = { '' },
+  operators = '_,_',
+  parentheses = { 'start=/(/ end=/)/ fold', 'start=/\\[/ end=/\\]/ fold', 'start=/{/ end=/}/ fold' },
+  separately = {
+    ['*'] = vim.empty_dict(), markdown = { parentheses_options = 'containedin=markdownCode contained' },
+    lisp = { guifgs = { '#858580', '#8FBCBB', '#D08770', '#A3BE8C', '#EBCB8B', '#B48EAD', '#80a880', '#887070' } },
+    tex = { guifgs = { '#858580', '#8FBCBB', '#D08770', '#A3BE8C', '#EBCB8B', '#B48EAD', '#80a880', '#887070' } },
+    jsx = { guifgs = { '#858580', '#8FBCBB', '#D08770', '#A3BE8C', '#EBCB8B', '#B48EAD', '#80a880', '#887070' } },
+    haskell = { parentheses = { 'start=/(/ end=/)/ fold', 'start=/\\[/ end=/\\]/ fold', 'start=/\\v\\{\\ze[^-]/ end=/}/ fold' } },
+    vim = { parentheses_options = 'containedin=vimFuncBody' }, perl = { syn_name_prefix = 'perlBlockFoldRainbow' },
+    stylus = { parentheses = { 'start=/{/ end=/}/ fold contains=@colorableGroup' } }, css = 0,
+  },
+}
+g.rainbow_active = 1
+
+g.ranger_map_keys = 0
+g.bclose_no_plugin_maps = 1
+g.NERDTreeHijackNetrw = 0
+g.ranger_replace_netrw = 1
+g.rooter_patterns = { '__vim_project_root', '.git/' }
+
+g.table_mode_disable_mappings = 1
+g.table_mode_cell_text_object_i_map = 'k<Bar>'
+g.table_mode_map_prefix = '\\t'
+g.tcomment_maps = 0
+cmd({ 'v', 'n' }, 'z/', 'TComment')
+cmd('n', 'z;', 'TCommentRight')
+
+g.UltiSnipsListSnippets = '<c-x><c-s>'
+g.tex_flavor = 'latex'
+g.UltiSnipsExpandTrigger = '<C-l>'
+g.UltiSnipsJumpForwardTrigger = '<C-j>'
+g.UltiSnipsJumpBackwardTrigger = '<c-k>'
+g.UltiSnipsSnippetDirectories = { 'UltiSnips' }
+
+g.undotree_DiffAutoOpen = 1
+g.undotree_SetFocusWhenToggle = 1
+g.undotree_ShortIndicators = 1
+g.undotree_WindowLayout = 2
+g.undotree_DiffpanelHeight = 8
+g.undotree_SplitWidth = 24
+
+g.bookmark_no_default_key_mappings = 1
+for lhs, rhs in pairs({ mm = '<Plug>BookmarkToggle', ma = '<Plug>BookmarkAnnotate', ml = '<Plug>BookmarkShowAll', mn = '<Plug>BookmarkNext', mp = '<Plug>BookmarkPrev', mC = '<Plug>BookmarkClear', mX = '<Plug>BookmarkClearAll' }) do
+  plugmap('n', lhs, rhs)
+end
+g.bookmark_save_per_working_dir = 1
+g.bookmark_auto_save = 1
+g.bookmark_highlight_lines = 1
+g.bookmark_manage_per_buffer = 1
+g.bookmark_center = 1
+g.bookmark_auto_close = 1
+g.bookmark_location_list = 1
+
+g.vimtex_view_general_viewer = 'zathura'
+g.vimtex_mappings_enabled = 0
+g.vimtex_text_obj_enabled = 1
+g.vimtex_motion_enabled = 1
+g.vimtex_format_enabled = 1
+g.vimtex_fold_enabled = 1
+g.vimtex_log_verbose = 0
+vim.g.maplocalleader = '\\'
+
+g.werewolf_day_themes = { 'peachpuff', 'morning' }
+g.werewolf_night_themes = { 'deus', 'dracula', 'tokyonight', 'codemonkey', 'darkplus' }
+g.werewolf_day_start = 8
+g.werewolf_day_end = 15
+
+g.xtabline_settings = {
+  enable_mappings = 0, tabline_modes = { 'tabs', 'buffers' }, enable_persistance = 0,
+  show_right_corner = 0, indicators = { modified = '+', pinned = '[📌]' },
+  icons = { pin = '📌', star = '*', book = '📖', lock = '🔒', hammer = '🔨', tick = '✔', cross = '✖', warning = '⚠', menu = '☰', apple = '🍎', linux = '🐧', windows = '⌘', git = '', palette = '🎨', lens = '🔍', flag = '🏁' },
+}
+g.xtabline_lazy = 1
+cmd('n', '\\p', 'XTabInfo')
+
+g.windowswap_map_keys = 0
+g.AutoPairsMapSpace = 0
+g.loaded_perl_provider = 0
+g.loaded_ruby_provider = 0
+
+-- Plugin mappings.
+plugmap('n', 's', '<plug>(SubversiveSubstitute)')
+plugmap('n', 'ss', '<plug>(SubversiveSubstituteLine)')
+map('v', 'zt', ':Tabularize /', { remap = false })

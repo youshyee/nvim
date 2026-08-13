@@ -1,5 +1,0 @@
-
-" ===
-" === tabular
-" ===
-vmap zt :Tabularize /

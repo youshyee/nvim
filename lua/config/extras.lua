@@ -1,0 +1,64 @@
+-- Setup for Lua-native plugins and remaining legacy plugin globals.
+local g = vim.g
+local ok, colorizer = pcall(require, 'colorizer')
+if ok then pcall(colorizer.setup) end
+
+local gpt_ok, gpt = pcall(require, 'gpt')
+if gpt_ok then
+  pcall(gpt.setup, { api_key = vim.env.ARK_API_KEY })
+  local function gmap(mode, lhs, name, opts)
+    if type(gpt[name]) == 'function' then vim.keymap.set(mode, lhs, gpt[name], opts) end
+  end
+  local visual = { silent = false, noremap = true }
+  gmap('v', '<C-g>p', 'visual_prompt', vim.tbl_extend('force', visual, { desc = '[G]pt [P]rompt' }))
+  gmap('v', '<C-g>P', 'visual_promptdsr1', vim.tbl_extend('force', visual, { desc = '[G]pt [P]rompt' }))
+  gmap('v', '<C-g>r', 'visual_optimize', { silent = true, noremap = true, desc = '[G]pt [R]ewrite' })
+  gmap('v', '<C-g>c', 'visual_code', vim.tbl_extend('force', visual, { desc = '[G]pt [P]rompt' }))
+  gmap('v', '<C-g>C', 'visual_coder1', vim.tbl_extend('force', visual, { desc = '[G]pt [P]rompt' }))
+  gmap('v', '<C-g>t', 'visual_translate', vim.tbl_extend('force', visual, { desc = '[G]pt [P]rompt' }))
+  gmap('v', '<C-g>m', 'visual_promptengineer', vim.tbl_extend('force', visual, { desc = '[G]pt [P]rompt' }))
+  gmap('v', '<C-g>w', 'visual_rewrite', vim.tbl_extend('force', visual, { desc = '[G]pt [P]rompt' }))
+  gmap('v', '<C-g>g', 'visual_grammarcheck', vim.tbl_extend('force', visual, { desc = '[G]pt [P]rompt' }))
+  for _, mode in ipairs({ 'n', 'i' }) do
+    gmap(mode, '<C-g>p', 'promptds3', { silent = true, noremap = true, desc = '[G]pt [P]rompt' })
+    gmap(mode, '<C-g>P', 'promptdsr1', { silent = true, noremap = true, desc = '[G]pt [P]rompt' })
+  end
+end
+
+-- Startify settings.
+g.startify_custom_header = {
+  '    __        __   _                            ____  _      _                   _',
+  '    \\ \\      / /__| | ___ ___  _ __ ___   ___  |  _ \\(_) ___| |__   __ _ _ __ __| |',
+  '     \\ \\ /\\ / / _ \\ |/ __/ _ \\| |_ ` _ \\ / _ \\ | |_) | |/ __| |_ \\ / _` | |__/ _` |',
+  '      \\ V  V /  __/ | (_| (_) | | | | | |  __/ |  _ <| | (__| | | | (_| | | | (_| |',
+  '       \\_/\\_/ \\___|_|\\___\\___/|_| |_| |_|\\___| |_| \\_\\_\\___|_| |_|\\__,_|_|  \\__,_|',
+}
+g.startify_session_dir = '~/.config/nvim/session'
+g.startify_lists = {
+  { type = 'files', header = { '   Files' } },
+  { type = 'dir', header = { '   Current Directory ' .. vim.fn.getcwd() } },
+  { type = 'sessions', header = { '   Sessions' } },
+  { type = 'bookmarks', header = { '   Bookmarks' } },
+}
+g.startify_session_autoload = 1
+g.startify_session_delete_buffers = 1
+g.startify_change_to_vcs_root = 1
+g.startify_fortune_use_unicode = 1
+g.startify_session_persistence = 1
+g.webdevicons_enable_startify = 1
+g.startify_bookmarks = { { i = '~/.config/i3/config' }, { v = '~/.config/nvim/init.lua' }, { z = '~/.config/zsh/zshrc' } }
+g.startify_enable_special = 0
+_G.StartifyEntryFormat = function() return 'entry_path' end
+
+-- AsyncTasks picker from the original script-local implementation.
+local function async_task_fzf()
+  local rows = vim.fn['asynctasks#source'](vim.o.columns * 48 / 100)
+  local source = {}
+  for _, row in ipairs(rows) do source[#source + 1] = row[1] .. '  ' .. row[2] .. '  : ' .. row[3] end
+  local function sink(what)
+    local name = what:match('^%s*(.-)%s*<')
+    if name and name ~= '' then vim.cmd('AsyncTask ' .. vim.fn.fnameescape(name)) end
+  end
+  vim.fn['fzf#run']({ source = source, sink = sink, options = '+m --nth 1 --inline-info --tac', layout = g.fzf_layout })
+end
+vim.api.nvim_create_user_command('AsyncTaskFzf', async_task_fzf, {})
