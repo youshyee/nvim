@@ -3,11 +3,15 @@ local opt = vim.opt
 local g = vim.g
 
 opt.clipboard = 'unnamedplus'
-opt.autochdir = true
+-- Keep the working directory stable. vim-rooter changes it only when a
+-- project root is detected, which is less surprising than `autochdir`.
+opt.autochdir = false
 opt.autoindent = true
 opt.background = 'dark'
 opt.colorcolumn = '100'
-opt.completeopt = { 'longest', 'noinsert', 'menuone', 'noselect', 'preview' }
+-- Coc and other completion sources manage the popup; avoid forcing preview
+-- windows or inserting the first item before the user confirms it.
+opt.completeopt = { 'menuone', 'noinsert', 'noselect' }
 opt.cursorline = true
 opt.foldenable = true
 opt.foldlevel = 99
@@ -19,18 +23,28 @@ opt.inccommand = 'split'
 opt.indentexpr = ''
 opt.laststatus = 2
 opt.mouse = 'a'
+-- Keep editor state in Neovim's state directory instead of the repository.
+-- Coc recommends disabling backup files because some language servers inspect
+-- the directory while a file is being written.
 opt.backup = false
+opt.writebackup = false
 opt.lazyredraw = true
 opt.list = true
 opt.listchars = { tab = '| ', trail = '▫' }
 opt.expandtab = false
 opt.showmode = false
-opt.writebackup = false
-opt.timeout = false
+-- A finite mapping timeout is required for leader sequences and which-key.
+opt.timeout = true
+opt.timeoutlen = 500
+opt.ttimeout = true
+opt.ttimeoutlen = 50
 opt.number = true
 opt.pumheight = 10
 opt.relativenumber = true
+-- Keep diagnostics and Git signs from shifting the text horizontally.
+opt.signcolumn = 'yes'
 opt.scrolloff = 8
+opt.sessionoptions = { 'buffers', 'curdir', 'folds', 'help', 'localoptions', 'tabpages', 'terminal', 'winsize' }
 opt.shiftwidth = 2
 opt.shortmess:append('c')
 opt.showcmd = true
@@ -40,7 +54,6 @@ opt.smarttab = true
 opt.splitbelow = true
 opt.splitright = true
 opt.tabstop = 2
-opt.ttimeoutlen = 0
 opt.textwidth = 0
 opt.updatetime = 300
 opt.viewoptions = { 'cursor', 'folds', 'slash', 'unix' }
@@ -55,17 +68,15 @@ vim.cmd('syntax on')
 -- exposed by Neovim; termguicolors provides the supported equivalent.
 g.NVIM_TUI_ENABLE_TRUE_COLOR = 1
 
-local config_dir = vim.fn.stdpath('config')
-local backup_dir = config_dir .. '/tmp/backup'
-local undo_dir = config_dir .. '/tmp/undo'
-vim.fn.mkdir(backup_dir, 'p')
-vim.fn.mkdir(undo_dir, 'p')
-opt.backupdir = { backup_dir, '.' }
-opt.directory = { backup_dir, '.' }
-if vim.fn.has('persistent_undo') == 1 then
-  opt.undofile = true
-  opt.undodir = { undo_dir, '.' }
+local state_dir = vim.fn.stdpath('state')
+local swap_dir = state_dir .. '/swap'
+local undo_dir = state_dir .. '/undo'
+for _, dir in ipairs({ swap_dir, undo_dir }) do
+  vim.fn.mkdir(dir, 'p')
 end
+opt.directory = { swap_dir, '.' }
+opt.undofile = true
+opt.undodir = { undo_dir }
 
 -- Terminal behavior and colors.
 g.neoterm_autoscroll = 1
@@ -78,7 +89,10 @@ for i, color in ipairs(terminal_colors) do
   g['terminal_color_' .. (i - 1)] = color
 end
 
+local options_group = vim.api.nvim_create_augroup('youshyee_options', { clear = true })
+
 vim.api.nvim_create_autocmd('BufReadPost', {
+  group = options_group,
   callback = function(args)
     local mark = vim.api.nvim_buf_get_mark(args.buf, '"')
     local line_count = vim.api.nvim_buf_line_count(args.buf)
@@ -89,8 +103,16 @@ vim.api.nvim_create_autocmd('BufReadPost', {
 })
 
 vim.api.nvim_create_autocmd('BufWritePre', {
+  group = options_group,
   callback = function(args)
-    local lines = vim.api.nvim_buf_get_lines(args.buf, 0, -1, false)
+    local buf = args.buf
+    -- Trailing spaces are meaningful in Markdown hard line breaks. Also avoid
+    -- touching terminal, prompt, and other special buffers.
+    if not vim.bo[buf].modifiable or vim.bo[buf].buftype ~= ''
+        or vim.bo[buf].filetype == 'markdown' then
+      return
+    end
+    local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
     local changed = false
     for i, line in ipairs(lines) do
       local trimmed = line:gsub('%s+$', '')
@@ -100,12 +122,13 @@ vim.api.nvim_create_autocmd('BufWritePre', {
       end
     end
     if changed then
-      vim.api.nvim_buf_set_lines(args.buf, 0, -1, false, lines)
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
     end
   end,
 })
 
 vim.api.nvim_create_autocmd('TermOpen', {
+  group = options_group,
   pattern = 'term://*',
   callback = function()
     vim.cmd('startinsert')

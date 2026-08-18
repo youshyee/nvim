@@ -5,7 +5,9 @@ function M.setup()
   vim.api.nvim_set_hl(0, 'CodiVirtualText', { fg = '#98C379' })
   vim.g['codi#virtual_text_prefix'] = '❯ '
   vim.g['codi#aliases'] = { ['javascript.jsx'] = 'javascript' }
-  vim.g['codi#interpreters'] = { python = { bin = '$HOME/.local/bin/pythonvim', prompt = '^\\(>>>\\|\\.\\.\\.\\) ' } }
+  local pythonvim = vim.fn.exepath('pythonvim')
+  if pythonvim == '' then pythonvim = 'python3' end
+  vim.g['codi#interpreters'] = { python = { bin = pythonvim, prompt = '^\\(>>>\\|\\.\\.\\.\\) ' } }
   vim.g.highlightedyank_highlight_duration = 500
   vim.g.instant_markdown_slow = 0
   vim.g.instant_markdown_autostart = 0

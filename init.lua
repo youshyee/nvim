@@ -1,5 +1,16 @@
 -- Neovim configuration (Lua migration of the original Vimscript setup).
 -- Keep startup deterministic: no network installation is attempted automatically.
+if vim.fn.has('nvim-0.8') == 0 then
+  error('This configuration requires Neovim 0.8.0 or newer')
+end
+
+-- Set leaders before loading any module that defines mappings.
+vim.g.mapleader = ' '
+vim.g.maplocalleader = '\\'
+
+-- The built-in Lua loader improves startup time on supported Neovim versions.
+if vim.loader and vim.loader.enable then vim.loader.enable() end
+
 local config = vim.fn.stdpath('config')
 
 -- Machine-specific settings are intentionally loaded before plugin startup.
@@ -21,31 +32,38 @@ if vim.fn.filereadable(config .. '/autoload/plug.vim') == 0 then
   vim.notify('vim-plug is missing: download autoload/plug.vim from https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim and run :PlugInstall', vim.log.levels.WARN)
 end
 
-vim.g.maplocalleader = '\\'
-
 require('config.options')
 require('config.keymaps')
 require('config.snippets')
 require('config.functions')
 
-vim.api.nvim_create_autocmd({ 'BufRead', 'BufNewFile' }, {
-  pattern = '*.md',
-  callback = function(args)
-    vim.wo.spell = true
+local user_group = vim.api.nvim_create_augroup('youshyee_user', { clear = true })
+vim.api.nvim_create_autocmd('FileType', {
+  group = user_group,
+  pattern = { 'markdown', 'tex', 'plaintex' },
+  callback = function()
+    vim.opt_local.spell = true
   end,
 })
-vim.api.nvim_create_autocmd('BufEnter', {
-  callback = function(args)
-    local dir = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(args.buf), ':p:h')
-    if dir ~= '' then pcall(vim.cmd, 'silent! lcd ' .. vim.fn.fnameescape(dir)) end
-  end,
-})
+-- Do not change the working directory when switching buffers. The rooter
+-- plugin handles project roots, while keeping cwd stable makes shell commands
+-- and terminal sessions predictable.
 
 require('config.plugins')
+-- A legacy plugin may change terminal key timing while loading; enforce the
+-- user-facing values after startup so leader and terminal mappings are stable.
+vim.opt.timeout = true
+vim.opt.timeoutlen = 500
+vim.opt.ttimeout = true
+vim.opt.ttimeoutlen = 50
+vim.api.nvim_create_autocmd('VimEnter', {
+  group = user_group,
+  callback = function() vim.opt.ttimeoutlen = 50 end,
+})
 -- Coc restores comment formatting flag during startup in the Vimscript baseline.
 vim.opt.formatoptions:append('c')
 
-vim.cmd('colorscheme gruvbox')
+pcall(vim.cmd, 'colorscheme gruvbox')
 vim.api.nvim_set_hl(0, 'NonText', { ctermfg = 'gray', fg = 'grey10' })
 vim.cmd('nohlsearch')
 

@@ -4,63 +4,48 @@ local cmd = function(mode, lhs, command, opts)
   opts = opts or {}
   map(mode, lhs, '<Cmd>' .. command .. '<CR>', opts)
 end
-local noremap_modes = { 'n', 'v', 'o' }
 
-map(noremap_modes, ';', ':')
-cmd(noremap_modes, 'Q', 'q')
-cmd(noremap_modes, 'S', 'w')
-cmd('n', '<C-s>', 'w', { silent = true })
-cmd('n', '<C-q>', 'q', { silent = true })
-map('v', '<', '<gv')
-map('v', '>', '>gv')
-map(noremap_modes, '<Bar>', ':join!<CR>')
+-- Preserve familiar Normal-mode Vim behavior. Custom actions live in the
+-- leader tree or use explicit visual-mode mappings instead of redefining
+-- keys such as `J`, `K`, `S`, and `<C-r>`.
+cmd('n', '<C-s>', 'write', { silent = true, desc = 'Write buffer' })
+cmd('n', '<C-q>', 'q', { silent = true, desc = 'Quit window' })
+map('x', '<', '<gv', { desc = 'Indent and keep selection' })
+map('x', '>', '>gv', { desc = 'Unindent and keep selection' })
+map('x', '<Bar>', ':join!<CR>', { desc = 'Join selected lines' })
 
-map('x', 'K', ":move '<-2<CR>gv-gv")
-map('x', 'J', ":move '>+1<CR>gv-gv")
-map('n', 'K', '5k')
-map('n', 'J', '5j')
-map(noremap_modes, 'H', '0', { silent = true })
-map(noremap_modes, 'L', '$', { silent = true })
-map(noremap_modes, 'W', '5w')
-map(noremap_modes, 'B', '5b')
-cmd(noremap_modes, 'U', 'redo')
+map('x', 'K', ":move '<-2<CR>gv-gv", { desc = 'Move selection up' })
+map('x', 'J', ":move '>+1<CR>gv-gv", { desc = 'Move selection down' })
 
-for _, mode in ipairs({ 'i', 'n' }) do
-  map(mode, '<C-h>', '<C-w>h')
-  map(mode, '<C-j>', '<C-w>j')
-  map(mode, '<C-k>', '<C-w>k')
-  map(mode, '<C-l>', '<C-w>l')
+-- Ctrl-h remains Backspace in insert mode. Window navigation belongs in
+-- normal/terminal mode; this also keeps Coc's snippet fallback reliable.
+for _, direction in ipairs({ h = 'h', j = 'j', k = 'k', l = 'l' }) do
+  map('n', '<C-' .. direction .. '>', '<C-w>' .. direction, { desc = 'Go to ' .. direction .. ' window' })
 end
 for _, direction in pairs({ h = 'h', j = 'j', k = 'k', l = 'l' }) do
-  map('t', '<C-' .. direction .. '>', '<C-\\><C-n><C-w>' .. direction)
-  map('i', '<C-' .. direction .. '>', '<C-\\><C-n><C-w>' .. direction)
+  map('t', '<C-' .. direction .. '>', '<C-\\><C-n><C-w>' .. direction, { desc = 'Go to ' .. direction .. ' window' })
 end
-map('t', '<C-n>', '<C-\\><C-n>')
+map('t', '<C-n>', '<C-\\><C-n>', { desc = 'Leave terminal mode' })
 
-map(noremap_modes, '`', '~')
-map('n', 'zz', '<Esc>/<++><CR>:nohlsearch<CR>c4l')
-map('n', ',.', '<Esc>a<++><Esc>')
+map({ 'n', 'x' }, '`', '~', { desc = 'Toggle case' })
+map('n', 'zz', '<Esc>/<++><CR>:nohlsearch<CR>c4l', { desc = 'Insert placeholder' })
+map('n', ',.', '<Esc>a<++><Esc>', { desc = 'Insert placeholder' })
 vim.cmd('iabbrev ,. <++>')
-map('n', 'zx', '<Cmd>nohlsearch<CR>')
+cmd('n', 'zx', 'nohlsearch', { desc = 'Clear search highlight' })
 
-cmd('n', '<M-j>', 'resize +2', { silent = true })
-cmd('n', '<M-k>', 'resize -2', { silent = true })
-cmd('n', '<M-h>', 'vertical resize -2', { silent = true })
-cmd('n', '<M-l>', 'vertical resize +2', { silent = true })
-cmd('n', '<Tab>', 'bnext', { silent = true })
-cmd('n', '<S-Tab>', 'bprevious', { silent = true })
+cmd('n', '<M-j>', 'resize +2', { silent = true, desc = 'Increase window height' })
+cmd('n', '<M-k>', 'resize -2', { silent = true, desc = 'Decrease window height' })
+cmd('n', '<M-h>', 'vertical resize -2', { silent = true, desc = 'Decrease window width' })
+cmd('n', '<M-l>', 'vertical resize +2', { silent = true, desc = 'Increase window width' })
+cmd('n', '<Tab>', 'bnext', { silent = true, desc = 'Next buffer' })
+cmd('n', '<S-Tab>', 'bprevious', { silent = true, desc = 'Previous buffer' })
 for i = 1, 10 do
-  map(noremap_modes, '<M-' .. (i == 10 and 0 or i) .. '>', i .. 'gt')
+  map('n', '<M-' .. (i == 10 and 0 or i) .. '>', i .. 'gt', { desc = 'Go to tab ' .. i })
 end
-map(noremap_modes, 'n', 'nzzzv')
-map(noremap_modes, 'N', 'Nzzzv')
+map('n', 'n', 'nzzzv', { desc = 'Next search result' })
+map('n', 'N', 'Nzzzv', { desc = 'Previous search result' })
 
--- The original init.vim used expression mappings for completion navigation.
-map('i', '<C-j>', function()
-  return vim.api.nvim_replace_termcodes('<C-n>', true, false, true)
-end, { expr = true })
-map('i', '<C-k>', function()
-  return vim.api.nvim_replace_termcodes('<C-p>', true, false, true)
-end, { expr = true })
-map('n', 'j', 'gj')
-map('n', 'k', 'gk')
+-- Use display-aware vertical movement for wrapped text. Completion and
+-- UltiSnips retain their documented insert-mode keys without overlap.
+map('n', 'j', 'gj', { desc = 'Display-aware down movement' })
+map('n', 'k', 'gk', { desc = 'Display-aware up movement' })

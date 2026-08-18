@@ -8,7 +8,7 @@ local function add(repo, opts)
   end
 end
 
-vim.fn['plug#begin'](vim.fn.expand('~/.config/nvim/plugged'))
+vim.fn['plug#begin'](vim.fn.stdpath('config') .. '/plugged')
 
 local plugins = {
   'youshyee/gpt.nvim',
@@ -28,7 +28,7 @@ local plugins = {
   'skywind3000/asyncrun.vim',
   'vim-airline/vim-airline',
   'ojroques/vim-scrollstatus',
-  'bling/vim-bufferline',
+  -- vim-airline and vim-xtabline already provide status/buffer UI.
   'ajmwagar/vim-deus',
   'crusoexia/vim-dracula',
   'lunarvim/colorschemes',
@@ -46,7 +46,7 @@ local plugins = {
   'honza/vim-snippets',
   'mbbill/undotree',
   'tpope/vim-fugitive',
-  'mhinz/vim-signify',
+  -- CoC Git owns Git signs; GitGutter remains for hunk actions only.
   'airblade/vim-gitgutter',
   'szw/vim-maximizer',
   'lervag/vimtex',
@@ -64,14 +64,12 @@ local plugins = {
   { repo = 'mg979/vim-visual-multi', opts = { branch = 'master' } },
   'Chiel92/vim-autoformat',
   'junegunn/goyo.vim',
-  'norcalli/nvim-colorizer.lua',
   'MattesGroeger/vim-bookmarks',
   'tpope/vim-eunuch',
   'liuchengxu/vim-which-key',
   'mhinz/vim-startify',
   'ryanoasis/vim-devicons',
   'luochen1990/rainbow',
-  'mg979/vim-xtabline',
   'wincent/terminus',
   'lambdalisue/suda.vim',
   'makerj/vim-pdf',

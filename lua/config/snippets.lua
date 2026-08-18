@@ -15,7 +15,9 @@ local snippets = {
   [',4'] = '####<Space><CR><++><Esc>kA',
   [',l'] = '--------<CR>',
 }
+local snippets_group = vim.api.nvim_create_augroup('youshyee_snippets', { clear = true })
 vim.api.nvim_create_autocmd('FileType', {
+  group = snippets_group,
   pattern = 'markdown',
   callback = function(args)
     for lhs, rhs in pairs(snippets) do

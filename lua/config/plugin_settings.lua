@@ -1,5 +1,7 @@
 -- Plugin globals and legacy-plugin integration.
 local g = vim.g
+local config_dir = vim.fn.stdpath('config')
+local home_dir = vim.fn.expand('~')
 local map = vim.keymap.set
 local cmd = function(mode, lhs, command, opts)
   opts = opts or {}
@@ -9,6 +11,7 @@ local plugmap = function(mode, lhs, rhs, opts)
   opts = vim.tbl_extend('force', { remap = true }, opts or {})
   map(mode, lhs, rhs, opts)
 end
+local plugin_group = vim.api.nvim_create_augroup('youshyee_plugin_settings', { clear = true })
 
 -- Plugin options previously sourced from plugconfig/*.vim.
 g.airline_powerline_fonts = 1
@@ -23,7 +26,10 @@ if ok then g.airline_section_z = value end
 
 g.asyncrun_open = 6
 g.asynctasks_term_pos = 'bottom'
-g.asynctasks_extra_config = { '~/.config/nvim/utils/tasks.ini' }
+local tasks_config = config_dir .. '/utils/tasks.ini'
+if vim.fn.filereadable(tasks_config) == 1 then
+  g.asynctasks_extra_config = { tasks_config }
+end
 
 g.bullets_enabled_file_types = { 'markdown', 'text', 'gitcommit', 'scratch' }
 g.bullets_mapping_leader = 'z'
@@ -45,7 +51,17 @@ g.coc_global_extensions = {
   'coc-translator', 'coc-yaml', 'coc-actions', 'coc-diagnostic', 'coc-prettier',
   'coc-pyright', 'coc-syntax', 'coc-eslint', 'coc-tsserver',
 }
+-- Keep completion navigation deterministic: Coc owns <Tab>, while
+-- Copilot is available on an explicit key that does not collide with snippets.
+g.copilot_enabled = false
+g.copilot_no_tab_map = true
 g.copilot_filetypes = { md = false, tex = false, csv = false }
+vim.keymap.set('i', '<M-CR>', 'copilot#Accept("")', {
+  expr = true,
+  replace_keycodes = false,
+  silent = true,
+  desc = 'Accept Copilot suggestion',
+})
 
 g.EasyMotion_do_mapping = 0
 g.EasyMotion_do_shade = 0
@@ -126,7 +142,10 @@ g.gitgutter_signs = 0
 g.gitgutter_map_keys = 0
 g.gitgutter_override_sign_column_highlight = 0
 g.gitgutter_preview_win_floating = 1
-vim.api.nvim_create_autocmd('BufWritePost', { callback = function() vim.cmd('GitGutter') end })
+vim.api.nvim_create_autocmd('BufWritePost', {
+  group = plugin_group,
+  callback = function() vim.cmd('GitGutter') end,
+})
 cmd('n', '\\gf', 'GitGutterFold')
 cmd('n', '\\h', 'GitGutterPreviewHunk')
 cmd('n', '\\-', 'GitGutterPrevHunk')
@@ -148,7 +167,9 @@ g.mkdp_refresh_slow = 0
 g.mkdp_command_for_global = 0
 g.mkdp_open_to_the_world = 0
 g.mkdp_open_ip = ''
-g.mkdp_browser = '/home/youshyee/.local/bin/privatebrowser'
+-- `_machine_specific.lua` owns this setting. Keep a portable fallback for
+-- machines that do not define one.
+g.mkdp_browser = g.mkdp_browser or (vim.fn.exepath('chromium') ~= '' and 'chromium' or 'xdg-open')
 g.mkdp_echo_preview_url = 0
 g.mkdp_browserfunc = ''
 g.mkdp_preview_options = {
@@ -160,7 +181,7 @@ g.mkdp_markdown_css = ''
 g.mkdp_highlight_css = ''
 g.mkdp_port = ''
 g.mkdp_page_title = '「${name}」'
-g.mkdp_images_path = '/home/youshyee/.markdown_images'
+g.mkdp_images_path = g.mkdp_images_path or (home_dir .. '/.markdown_images')
 g.mkdp_filetypes = { 'markdown' }
 g.mkdp_theme = 'dark'
 g.mkdp_combine_preview = 0
@@ -241,20 +262,10 @@ g.vimtex_motion_enabled = 1
 g.vimtex_format_enabled = 1
 g.vimtex_fold_enabled = 1
 g.vimtex_log_verbose = 0
-vim.g.maplocalleader = '\\'
-
 g.werewolf_day_themes = { 'peachpuff', 'morning' }
 g.werewolf_night_themes = { 'deus', 'dracula', 'tokyonight', 'codemonkey', 'darkplus' }
 g.werewolf_day_start = 8
 g.werewolf_day_end = 15
-
-g.xtabline_settings = {
-  enable_mappings = 0, tabline_modes = { 'tabs', 'buffers' }, enable_persistance = 0,
-  show_right_corner = 0, indicators = { modified = '+', pinned = '[📌]' },
-  icons = { pin = '📌', star = '*', book = '📖', lock = '🔒', hammer = '🔨', tick = '✔', cross = '✖', warning = '⚠', menu = '☰', apple = '🍎', linux = '🐧', windows = '⌘', git = '', palette = '🎨', lens = '🔍', flag = '🏁' },
-}
-g.xtabline_lazy = 1
-cmd({ 'n', 'v', 'o' }, '\\p', 'XTabInfo')
 
 g.windowswap_map_keys = 0
 g.AutoPairsMapSpace = 0

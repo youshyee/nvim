@@ -1,7 +1,25 @@
 -- Setup for Lua-native plugins and remaining legacy plugin globals.
 local g = vim.g
-local ok, colorizer = pcall(require, 'colorizer')
-if ok then pcall(colorizer.setup) end
+local function dependency_warning(command, feature)
+  if vim.fn.exists(':' .. command) ~= 2 then
+    vim.notify(feature .. ' is unavailable. Run :PlugInstall and check its external dependency.', vim.log.levels.WARN)
+    return false
+  end
+  return true
+end
+
+vim.api.nvim_create_user_command('ConfigHealth', function()
+  local items = {
+    { 'rg', 'ripgrep' }, { 'fzf', 'fzf' }, { 'git', 'Git' },
+    { vim.g.python3_host_prog or 'python3', 'Python 3' },
+  }
+  local lines = { 'Neovim configuration environment', 'cwd: ' .. vim.fn.getcwd() }
+  for _, item in ipairs(items) do
+    local executable, label = item[1], item[2]
+    lines[#lines + 1] = string.format('%s: %s', label, vim.fn.executable(executable) == 1 and 'available' or 'missing')
+  end
+  vim.notify(table.concat(lines, '\n'), vim.log.levels.INFO)
+end, { desc = 'Show configuration dependency status' })
 
 local gpt_ok, gpt = pcall(require, 'gpt')
 if gpt_ok then
@@ -26,6 +44,9 @@ if gpt_ok then
 end
 
 -- Startify settings.
+local config_dir = vim.fn.stdpath('config')
+local session_dir = vim.fn.stdpath('state') .. '/sessions'
+vim.fn.mkdir(session_dir, 'p')
 g.startify_custom_header = {
   '    __        __   _                            ____  _      _                   _',
   '    \\ \\      / /__| | ___ ___  _ __ ___   ___  |  _ \\(_) ___| |__   __ _ _ __ __| |',
@@ -33,7 +54,7 @@ g.startify_custom_header = {
   '      \\ V  V /  __/ | (_| (_) | | | | | |  __/ |  _ <| | (__| | | | (_| | | | (_| |',
   '       \\_/\\_/ \\___|_|\\___\\___/|_| |_| |_|\\___| |_| \\_\\_\\___|_| |_|\\__,_|_|  \\__,_|',
 }
-g.startify_session_dir = '~/.config/nvim/session'
+g.startify_session_dir = session_dir
 g.startify_lists = {
   { type = 'files', header = { '   Files' } },
   { type = 'dir', header = { '   Current Directory ' .. vim.fn.getcwd() } },
@@ -46,7 +67,11 @@ g.startify_change_to_vcs_root = 1
 g.startify_fortune_use_unicode = 1
 g.startify_session_persistence = 1
 g.webdevicons_enable_startify = 1
-g.startify_bookmarks = { { i = '~/.config/i3/config' }, { v = '~/.config/nvim/init.lua' }, { z = '~/.config/zsh/zshrc' } }
+g.startify_bookmarks = {
+  { i = vim.fn.expand('~/.config/i3/config') },
+  { v = config_dir .. '/init.lua' },
+  { z = vim.fn.expand('~/.config/zsh/zshrc') },
+}
 g.startify_enable_special = 0
 -- The plugin checks exists('*StartifyEntryFormat'), so a VimL function is required.
 vim.cmd([[
