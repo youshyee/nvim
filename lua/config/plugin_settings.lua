@@ -55,9 +55,15 @@ g.closetag_shortcut = '>'
 g.coc_global_extensions = {
   'coc-sh', 'coc-texlab', 'coc-vimtex', 'coc-html', 'coc-json', 'coc-yank',
   'coc-gitignore', 'coc-vimlsp', 'coc-lists', 'coc-git',
-  'coc-translator', 'coc-yaml', 'coc-actions', 'coc-diagnostic', 'coc-prettier',
+  'coc-translator', 'coc-yaml', 'coc-actions', 'coc-diagnostic',
   'coc-pyright', 'coc-syntax', 'coc-eslint', 'coc-tsserver',
 }
+-- coc-prettier paints "Prettier Error" in the statusline whenever its binary is
+-- missing — even on filetypes it would never format — so only install it when
+-- prettier is actually available.
+if vim.fn.executable('prettier') == 1 then
+  table.insert(g.coc_global_extensions, 'coc-prettier')
+end
 -- Keep completion navigation deterministic: Coc owns <Tab>, while
 -- Copilot is available on an explicit key that does not collide with snippets.
 g.copilot_enabled = false
@@ -133,7 +139,10 @@ end, { bang = true, nargs = '?', complete = 'dir' })
 vim.api.nvim_create_user_command('Rg', function(opts)
   local query = opts.args
   local escaped = vim.fn.shellescape(query)
-  local command = 'rg --column --line-number --hidden --smart-case --no-heading --color=always ' .. escaped
+  -- `|| true`: rg exits 1 when nothing matches, and fzf#vim#grep renders that
+  -- exit status as a "[Command failed]" banner in the picker header.
+  local command = 'rg --column --line-number --hidden --smart-case --no-heading --color=always '
+    .. escaped .. ' || true'
   local preview = opts.bang and fzf_preview({ options = '--delimiter : --nth 4..' }, 'up:60%')
     or fzf_preview({ options = '--delimiter : --nth 4.. -e' }, 'right:50%', '?')
   vim.fn['fzf#vim#grep'](command, 1, preview, opts.bang and 1 or 0)
@@ -161,7 +170,10 @@ vim.api.nvim_create_user_command('GGrep', function(opts)
     return
   end
   local preview = fzf_preview({ dir = root })
-  vim.fn['fzf#vim#grep']('git grep --line-number ' .. vim.fn.shellescape(opts.args), 0, preview, opts.bang and 1 or 0)
+  -- `|| true`: git grep exits 1 on a zero-match search; fzf#vim#grep would
+  -- otherwise show "[Command failed: …]" in the picker header.
+  local command = 'git grep --line-number ' .. vim.fn.shellescape(opts.args) .. ' || true'
+  vim.fn['fzf#vim#grep'](command, 0, preview, opts.bang and 1 or 0)
 end, { bang = true, nargs = '*' })
 
 -- GitGutter. Signs belong to coc-git; gitgutter keeps CursorHold refresh and hunk maps.
