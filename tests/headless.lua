@@ -1,92 +1,332 @@
 -- Deterministic smoke tests for the Lua configuration.
-local o = vim.o
-assert(o.number and o.relativenumber and o.termguicolors and o.hidden)
-assert(not o.autochdir and o.signcolumn == 'yes')
-assert(o.list and o.wrap and o.splitbelow and o.splitright and o.cursorline)
-assert(vim.opt_global.tabstop:get() == 2 and vim.opt_global.shiftwidth:get() == 2 and not vim.opt_global.expandtab:get())
--- `nvim -l` intentionally lowers updatetime for scripts; interactive startup uses 300.
-assert(o.foldmethod == 'indent' and o.foldlevel == 99 and (o.updatetime == 1 or o.updatetime == 300))
-local fo = vim.opt_global.formatoptions:get()
-assert(vim.opt_global.timeout:get() and vim.opt_global.timeoutlen:get() == 500)
-assert(vim.opt_global.ttimeout:get() and vim.opt_global.ttimeoutlen:get() == 50)
-assert(fo.t and fo.c and fo.q and fo.j and not fo.r and not fo.o)
-assert(vim.g.mapleader == ' ' and vim.g.maplocalleader == '\\')
-assert(type(vim.g.mkdp_browser) == 'string' and vim.g.mkdp_browser ~= '')
-assert(#vim.tbl_keys(vim.g.plugs) == 61)
-for _, name in ipairs({ 'fzf', 'coc.nvim', 'vimspector', 'markdown-preview.nvim', 'vim-visual-multi' }) do
-  assert(vim.g.plugs[name] and vim.fn.isdirectory(vim.g.plugs[name].dir) == 1, name .. ' plugin missing')
-end
-assert(vim.fn.type(vim.g.plugs.fzf['do']) == 2)
-assert(vim.fn.type(vim.g.plugs['markdown-preview.nvim']['do']) == 2)
-assert(vim.g.plugs['coc.nvim'].branch == 'release' and vim.g.plugs['vim-visual-multi'].branch == 'master')
-assert(vim.fn.exists(':Files') == 2 and vim.fn.exists(':Rg') == 2 and vim.fn.exists(':RG') == 2)
-assert(vim.fn.exists(':GGrep') == 2 and vim.fn.exists(':Format') == 2 and vim.fn.exists(':Fold') == 2)
-assert(vim.fn.exists(':OR') == 2 and vim.fn.exists(':AsyncTaskFzf') == 2 and vim.fn.exists(':RunFile') == 2 and vim.fn.exists(':ConfigHealth') == 2)
+-- Run through `-c 'luafile …'` (see run.sh): `-l` script mode makes third-party
+-- `expand('<afile>')` autocmds raise E495/E5555, which never happens interactively.
+-- The whole body is wrapped so a failed assertion exits non-zero with a traceback.
 local function rhs(mode, lhs)
   return vim.fn.maparg(lhs, mode, false, true).rhs
 end
-assert(rhs('n', ';') == nil)
-assert(rhs('n', 'j') == 'gj' and rhs('n', 'k') == 'gk')
-assert(rhs('n', 'K') == nil and rhs('n', 'J') == nil)
-assert(rhs('n', 'S') == nil and rhs('n', '<C-r>') == nil)
-assert(rhs('n', '<C-s>') ~= '' and rhs('n', '<C-q>') ~= '')
-assert(rhs('i', '<C-j>') == nil and rhs('i', '<C-k>') == nil, 'UltiSnips owns snippet jump keys')
-assert(rhs('t', '<C-h>') ~= '' and rhs('t', '<C-l>') ~= '')
-assert(vim.fn.maparg('<C-g>p', 'n', false, true).callback ~= nil)
-assert(vim.g.copilot_enabled == false and vim.g.copilot_no_tab_map == true)
-assert(vim.fn.maparg('<Tab>', 'i', false, true).rhs == 'v:lua.CocTab()', 'Coc owns insert Tab')
 
-local path = vim.api.nvim_buf_get_name(0)
-vim.bo.filetype = 'markdown'
-vim.api.nvim_exec_autocmds('FileType', { buffer = 0 })
-assert(vim.wo.spell, 'markdown buffers should enable spell')
-vim.bo.filetype = 'tex'
-vim.api.nvim_exec_autocmds('FileType', { buffer = 0 })
-assert(vim.wo.spell, 'LaTeX buffers should enable spell')
-vim.bo.filetype = 'markdown'
-vim.api.nvim_exec_autocmds('FileType', { buffer = 0 })
-vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'trailing whitespace   ' })
-vim.cmd('write! ' .. vim.fn.fnameescape(path))
-assert(vim.api.nvim_buf_get_lines(0, 0, 1, false)[1] == 'trailing whitespace   ', 'Markdown hard breaks must be preserved')
-vim.bo.filetype = 'text'
-vim.cmd('write! ' .. vim.fn.fnameescape(path))
-assert(vim.api.nvim_buf_get_lines(0, 0, 1, false)[1] == 'trailing whitespace', 'text trailing whitespace should be trimmed')
-vim.fn.delete(path)
+local function assertions()
+  local o = vim.o
+  assert(o.number and o.relativenumber and o.termguicolors and o.hidden)
+  assert(not o.autochdir and o.signcolumn == 'yes')
+  assert(o.list and o.wrap and o.splitbelow and o.splitright and o.cursorline)
+  assert(vim.opt_global.tabstop:get() == 2 and vim.opt_global.shiftwidth:get() == 2 and not vim.opt_global.expandtab:get())
+  assert(o.foldmethod == 'indent' and o.foldlevel == 99 and (o.updatetime == 1 or o.updatetime == 200 or o.updatetime == 300))
+  assert(o.confirm and o.autoread and o.jumpoptions == 'view' and o.undolevels == 10000)
+  assert(o.wildmode == 'longest:full,full' and o.sessionoptions:find('skiprtp') ~= nil)
+  local fo = vim.opt_global.formatoptions:get()
+  assert(vim.opt_global.timeout:get() and vim.opt_global.timeoutlen:get() == 500)
+  assert(vim.opt_global.ttimeout:get() and vim.opt_global.ttimeoutlen:get() == 50)
+  assert(fo.t and fo.c and fo.q and fo.j and not fo.r and not fo.o)
+  assert(vim.g.mapleader == ' ' and vim.g.maplocalleader == '\\')
+  assert(type(vim.g.mkdp_browser) == 'string' and vim.g.mkdp_browser ~= '')
+  assert(#vim.tbl_keys(vim.g.plugs) == 58)
+  for _, name in ipairs({ 'fzf', 'coc.nvim', 'vimspector', 'markdown-preview.nvim', 'vim-visual-multi' }) do
+    assert(vim.g.plugs[name] and vim.fn.isdirectory(vim.g.plugs[name].dir) == 1, name .. ' plugin missing')
+  end
+  assert(vim.fn.type(vim.g.plugs.fzf['do']) == 2)
+  assert(vim.fn.type(vim.g.plugs['markdown-preview.nvim']['do']) == 2)
+  assert(vim.g.plugs['coc.nvim'].branch == 'release' and vim.g.plugs['vim-visual-multi'].branch == 'master')
+  assert(vim.fn.exists(':Files') == 2 and vim.fn.exists(':Rg') == 2 and vim.fn.exists(':RG') == 2)
+  assert(vim.fn.exists(':GGrep') == 2 and vim.fn.exists(':Format') == 2 and vim.fn.exists(':Fold') == 2)
+  assert(vim.fn.exists(':OR') == 2 and vim.fn.exists(':AsyncTaskFzf') == 2 and vim.fn.exists(':RunFile') == 2 and vim.fn.exists(':ConfigHealth') == 2)
+  assert(rhs('n', ';') == nil)
+  assert(rhs('n', 'j') == 'gj' and rhs('n', 'k') == 'gk')
+  assert(rhs('n', 'K') == nil and rhs('n', 'J') == nil)
+  assert(rhs('n', 'S') == nil and rhs('n', '<C-r>') == nil)
+  assert(rhs('n', '<C-s>') ~= '' and rhs('n', '<C-q>') ~= '')
+  assert(rhs('i', '<C-j>') == nil and rhs('i', '<C-k>') == nil, 'UltiSnips owns snippet jump keys')
+  assert(rhs('t', '<C-h>') ~= '' and rhs('t', '<C-l>') ~= '')
+  -- Window navigation (regression: the old ipairs loop over a string-keyed table
+  -- iterated zero times, leaving Normal-mode <C-h/j/k/l> unmapped).
+  for _, d in ipairs({ 'h', 'j', 'k', 'l' }) do
+    assert(rhs('n', '<C-' .. d .. '>') == '<C-w>' .. d, 'normal <C-' .. d .. '> window map')
+    assert(rhs('t', '<C-' .. d .. '>') == '<C-\\><C-n><C-w>' .. d, 'terminal <C-' .. d .. '> window map')
+  end
+  vim.cmd('silent split')
+  vim.cmd('silent wincmd t')
+  local top_win = vim.fn.winnr()
+  vim.cmd('execute "normal \\<C-j>"')
+  assert(vim.fn.winnr() ~= top_win, 'normal <C-j> should move window focus')
+  vim.cmd('silent only')
 
--- Regression tests from the Lua-vs-Vimscript audit.
-assert(vim.fn.exists('*CompileRunGcc') == 1, 'CompileRunGcc VimL wrapper')
-assert(vim.fn.exists(':XTabInfo') == 0, 'retired XTabline commands must not be advertised')
-assert(vim.fn.exists('*Show_documentation') == 1, 'Show_documentation VimL wrapper')
-assert(vim.fn.exists('*StartifyEntryFormat') == 1, 'StartifyEntryFormat VimL wrapper')
-assert(vim.fn.exists('*which_key#register') == 1, 'which_key autoload registered')
-assert(vim.fn.exists(':WhichKey') == 2, ':WhichKey command')
--- insert-mode C-n must be coc completion, not an escape mapping
-local cn = vim.fn.maparg('<C-n>', 'i', false, true).rhs
-assert(cn:match('coc#pum#visible') ~= nil, 'insert C-n should be coc completion')
--- Coc's whitespace fallback must refresh after a non-whitespace character.
-vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'foo' })
-vim.api.nvim_win_set_cursor(0, { 1, 4 })
-assert(CocTab() == vim.fn['coc#refresh'](), 'CocTab should refresh after text')
--- mode coverage of noremap-style maps
-assert(vim.fn.maparg('<M-1>', 'n', false, true).rhs == '1gt', 'M-1 normal')
-assert(not vim.fn.maparg('<M-1>', 'v', false, true).rhs, 'M-1 visual remains unmapped')
-assert(vim.fn.maparg('\\p', 'v', false, true).rhs ~= '', 'backslash-p visual')
-assert(vim.fn.maparg('z/', 'o', false, true).rhs ~= '', 'z/ operator')
-assert(vim.fn.maparg("'", 'o', false, true).rhs == '<Plug>(easymotion-bd-f)', 'easymotion operator')
-assert(vim.fn.maparg('<Space>', 's', false, true).rhs ~= '', 'Space select mode')
+  -- Plugin settings that are measured to matter.
+  assert(vim.g.airline_theme == 'gruvbox' and vim.g.rainbow_active == 1)
+  assert(vim.g.AutoPairsMapCR == 0 and vim.g.AutoPairsMapSpace == 0)
+  local blame = rhs('n', '\\gb')
+  assert(blame == ':Git blame<CR>' or blame == '<Cmd>Git blame<CR>', '\\gb should run :Git blame')
+  assert(not blame:lower():match('gblame'), 'no mapping may reference :Gblame')
+  -- Deferred plugins expose vim-plug command shims and keep their trigger.
+  for _, command in ipairs({ 'Goyo', 'UndotreeToggle', 'MaximizerToggle', 'TComment', 'Tabularize', 'Autoformat', 'GitGutter' }) do
+    assert(vim.fn.exists(':' .. command) == 2, command .. ' deferred command shim')
+  end
+  -- GitGutter's `on=` must list every command the config/which-key invoke,
+  -- otherwise the shim is never created (regression: \h threw E492).
+  for _, command in ipairs({
+    'GitGutter', 'GitGutterFold', 'GitGutterPreviewHunk', 'GitGutterNextHunk',
+    'GitGutterPrevHunk', 'GitGutterStageHunk', 'GitGutterUndoHunk',
+    'GitGutterSignsToggle', 'GitGutterLineHighlightsToggle',
+  }) do
+    assert(vim.fn.exists(':' .. command) == 2, command .. ' gitgutter shim')
+  end
+  for _, name in ipairs({ 'goyo.vim', 'undotree', 'vim-maximizer', 'tcomment_vim', 'tabular', 'vim-autoformat', 'vim-gitgutter', 'copilot.vim', 'suda.vim', 'vim-eunuch', 'asynctasks.vim' }) do
+    assert(vim.g.plugs[name] and vim.g.plugs[name].on ~= nil, name .. ' should be deferred')
+  end
+  assert(vim.g.plugs['vim-bbye'] == nil and vim.g.plugs['terminus'] == nil and vim.g.plugs['vim-textobj-user'] == nil)
+  assert(vim.fn.exists('*plug#load') == 1, 'vim-plug must expose plug#load for the lazy guards')
+  assert(vim.fn.maparg('<C-g>p', 'n', false, true).callback ~= nil)
+  assert(vim.g.copilot_enabled == false and vim.g.copilot_no_tab_map == true)
+  assert(vim.fn.maparg('<Tab>', 'i', false, true).rhs == 'v:lua.CocTab()', 'Coc owns insert Tab')
 
--- visual range behavior (matches the original :move/:join!/:TComment mappings)
-local function visual_behavior(keys, lines)
-  local path = vim.fn.tempname() .. '.tmp'
-  vim.fn.writefile(lines, path)
-  vim.cmd('silent edit ' .. vim.fn.fnameescape(path))
-  pcall(vim.cmd, 'silent! normal 3GVj' .. keys)
-  local after = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+  -- airline owns 'statusline'; coc.lua must not try to prepend to it.
+  -- (airline installs a per-window value, e.g. %!airline#statusline(2).)
+  assert(vim.o.statusline:match('^%%!airline#statusline%(%-?%d+%)$') ~= nil,
+    'airline owns statusline, got: ' .. vim.o.statusline)
+
+  local path = vim.api.nvim_buf_get_name(0)
+  vim.bo.filetype = 'markdown'
+  vim.api.nvim_exec_autocmds('FileType', { buffer = 0 })
+  assert(vim.wo.spell, 'markdown buffers should enable spell')
+  vim.bo.filetype = 'tex'
+  vim.api.nvim_exec_autocmds('FileType', { buffer = 0 })
+  assert(vim.wo.spell, 'LaTeX buffers should enable spell')
+  vim.bo.filetype = 'markdown'
+  vim.api.nvim_exec_autocmds('FileType', { buffer = 0 })
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'trailing whitespace   ' })
+  vim.cmd('write! ' .. vim.fn.fnameescape(path))
+  assert(vim.api.nvim_buf_get_lines(0, 0, 1, false)[1] == 'trailing whitespace   ', 'Markdown hard breaks must be preserved')
+  vim.bo.filetype = 'text'
+  vim.cmd('write! ' .. vim.fn.fnameescape(path))
+  assert(vim.api.nvim_buf_get_lines(0, 0, 1, false)[1] == 'trailing whitespace', 'text trailing whitespace should be trimmed')
+
+  -- BufWritePre trimming must skip binary buffers.
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'ab  ', 'cd  ' })
+  vim.bo.binary = true
+  vim.cmd('write! ' .. vim.fn.fnameescape(path))
+  assert(vim.api.nvim_buf_get_lines(0, 0, -1, false)[1] == 'ab  ', 'binary buffers must not be trimmed')
+  vim.bo.binary = false
   vim.fn.delete(path)
-  return table.concat(after, '\n')
-end
-assert(visual_behavior('K', { '1', '2', '3', '4', '5' }) == '1\n3\n4\n2\n5', 'visual K moves block up')
-assert(visual_behavior('J', { '1', '2', '3', '4', '5' }) == '1\n2\n5\n3\n4', 'visual J moves block down')
-assert(visual_behavior('|', { '1', '2', '3', '4', '5' }) == '1\n2\n34\n5', 'visual | joins block')
 
-print('Lua configuration smoke tests passed')
+  -- Regression tests from the Lua-vs-Vimscript audit.
+  assert(vim.fn.exists('*CompileRunGcc') == 1, 'CompileRunGcc VimL wrapper')
+  assert(vim.fn.exists(':XTabInfo') == 0, 'retired XTabline commands must not be advertised')
+  assert(vim.fn.exists('*Show_documentation') == 1, 'Show_documentation VimL wrapper')
+  assert(vim.fn.exists('*StartifyEntryFormat') == 1, 'StartifyEntryFormat VimL wrapper')
+  assert(vim.fn.exists('*which_key#register') == 1, 'which_key autoload registered')
+  assert(vim.fn.exists(':WhichKey') == 2, ':WhichKey command')
+  -- insert-mode C-n must be coc completion, not an escape mapping
+  local cn = vim.fn.maparg('<C-n>', 'i', false, true).rhs
+  assert(cn:match('coc#pum#visible') ~= nil, 'insert C-n should be coc completion')
+  -- Coc's whitespace fallback must refresh after a non-whitespace character.
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'foo' })
+  vim.api.nvim_win_set_cursor(0, { 1, 4 })
+  assert(CocTab() == vim.fn['coc#refresh'](), 'CocTab should refresh after text')
+  -- mode coverage of noremap-style maps
+  assert(vim.fn.maparg('<M-1>', 'n', false, true).rhs == '1gt', 'M-1 normal')
+  assert(not vim.fn.maparg('<M-1>', 'v', false, true).rhs, 'M-1 visual remains unmapped')
+  assert(vim.fn.maparg('\\p', 'v', false, true).rhs ~= '', 'backslash-p visual')
+  assert(vim.fn.maparg('z/', 'o', false, true).rhs ~= '', 'z/ operator')
+  assert(vim.fn.maparg("'", 'o', false, true).rhs == '<Plug>(easymotion-bd-f)', 'easymotion operator')
+  assert(vim.fn.maparg('<Space>', 's', false, true).rhs ~= '', 'Space select mode')
+
+  -- visual range behavior (matches the original :move/:join!/:TComment mappings)
+  local function visual_behavior(keys, lines)
+    local tmp = vim.fn.tempname() .. '.tmp'
+    vim.fn.writefile(lines, tmp)
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(tmp))
+    pcall(vim.cmd, 'silent! normal 3GVj' .. keys)
+    local after = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+    vim.fn.delete(tmp)
+    return table.concat(after, '\n')
+  end
+  assert(visual_behavior('K', { '1', '2', '3', '4', '5' }) == '1\n3\n4\n2\n5', 'visual K moves block up')
+  assert(visual_behavior('J', { '1', '2', '3', '4', '5' }) == '1\n2\n5\n3\n4', 'visual J moves block down')
+  assert(visual_behavior('|', { '1', '2', '3', '4', '5' }) == '1\n2\n34\n5', 'visual | joins block')
+
+  -- `zz` must be stock center-cursor; the placeholder jump lives on `,.`.
+  assert(vim.fn.maparg('zz', 'n') == '', 'zz must not be mapped')
+  local placeholder_rhs = vim.fn.maparg(',.', 'n', false, true).rhs
+  assert(placeholder_rhs and placeholder_rhs:find('/<++>', 1, true) and placeholder_rhs:find('c4l', 1, true),
+    'normal ,. must jump to a <++> marker (got ' .. tostring(placeholder_rhs) .. ')')
+  do
+    -- Jump + delete: cursor moves to the marker and the 4 characters go away.
+    local tmp = vim.fn.tempname() .. '.txt'
+    vim.fn.writefile({ 'one', 'two', 'three <++> four', 'five' }, tmp)
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(tmp))
+    vim.api.nvim_win_set_cursor(0, { 1, 1 })
+    vim.cmd('silent! messages clear')
+    -- Plain feedkeys (no silent!): an error inside a mapping aborts the rest of
+    -- the mapping, so `c4l` only runs when the search actually found a marker.
+    local feed = vim.api.nvim_replace_termcodes(',.', true, false, true)
+    vim.api.nvim_feedkeys(feed, 'tx', false)
+    local jumped = vim.api.nvim_buf_get_lines(0, 2, 3, false)[1]
+    assert(jumped == 'three  four', ',. must delete the marker and leave the text: ' .. tostring(jumped))
+    assert(vim.fn.execute('messages'):find('E486', 1, true) == nil, 'a present marker must not raise E486')
+    assert(vim.api.nvim_win_get_cursor(0)[1] == 3, ',. must move the cursor to the marker line')
+    vim.fn.delete(tmp)
+
+    -- No marker: the search raises E486, which aborts the mapping before `c4l`;
+    -- that is expected, and the buffer must stay intact.
+    vim.fn.writefile({ 'one', 'two', 'three', 'five' }, tmp)
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(tmp))
+    vim.api.nvim_win_set_cursor(0, { 1, 1 })
+    local before = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+    vim.cmd('silent! messages clear')
+    vim.api.nvim_feedkeys(feed, 'tx', false)
+    assert(vim.deep_equal(before, vim.api.nvim_buf_get_lines(0, 0, -1, false)),
+      ',. without a marker must not modify the buffer')
+    assert(vim.fn.execute('messages'):find('E486', 1, true) ~= nil, 'a missing marker must raise E486')
+    vim.cmd('silent! messages clear')
+    vim.fn.delete(tmp)
+  end
+  do
+    local tmp = vim.fn.tempname() .. '.txt'
+    local lines = {}
+    for i = 1, 90 do lines[i] = 'line' .. i end
+    vim.fn.writefile(lines, tmp)
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(tmp))
+    -- Park the cursor high on the screen (zt + 'scrolloff') so `zz` has to move
+    -- the viewport; stock zz centers without touching the text.
+    vim.cmd('silent normal! 75G')
+    vim.cmd('silent normal! zt')
+    local before = vim.fn.line('w0')
+    vim.cmd('silent normal! zz')
+    assert(vim.fn.line('.') == 75, 'zz must keep the cursor line')
+    assert(vim.fn.line('w0') ~= before, 'zz must center the cursor (topline ' .. before .. ' -> ' .. vim.fn.line('w0') .. ')')
+    assert(vim.api.nvim_buf_get_lines(0, 74, 75, false)[1] == 'line75', 'zz must not modify text')
+    vim.fn.delete(tmp)
+  end
+
+  -- Visual indent descriptions must match the direction.
+  assert(vim.fn.maparg('<', 'x', false, true).desc == 'Unindent and keep selection')
+  assert(vim.fn.maparg('>', 'x', false, true).desc == 'Indent and keep selection')
+
+  -- `<Bar>` join exists in normal/operator-pending (lost in the Lua migration).
+  for _, mode in ipairs({ 'n', 'o', 'x' }) do
+    local bar = vim.fn.maparg('<Bar>', mode, false, true).rhs
+    assert(bar and bar:match('join!') ~= nil, '<Bar> join mapping in mode ' .. mode)
+  end
+  do
+    local tmp = vim.fn.tempname() .. '.txt'
+    vim.fn.writefile({ '1', '2', '3', '4', '5' }, tmp)
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(tmp))
+    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes('3G<Bar>', true, false, true), 'x', false)
+    -- :join! joins without inserting a space, matching the visual mapping.
+    local after = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+    assert(#after == 4 and after[3] == '34', '<Bar> joins current line with the next: ' .. vim.inspect(after))
+    vim.fn.delete(tmp)
+  end
+
+  -- Visual zt prefills the cmdline on purpose (original `vnoremap zt :Tabularize /`):
+  -- the user types the delimiter and presses <CR>. No <CR>/delimiter in the rhs.
+  local zt = vim.fn.maparg('zt', 'x', false, true).rhs
+  assert(zt == ':Tabularize /', 'visual zt must prefill :Tabularize / (got ' .. tostring(zt) .. ')')
+  assert(zt:find('<CR>', 1, true) == nil, 'visual zt must not auto-complete with <CR>')
+  do
+    local tmp = vim.fn.tempname() .. '.md'
+    vim.fn.writefile({ '| a | b |', '| 1 | 22 |', '| 333 | 4 |' }, tmp)
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(tmp))
+    vim.bo.filetype = 'markdown'
+    vim.api.nvim_win_set_cursor(0, { 1, 0 })
+    local before = vim.api.nvim_buf_get_lines(0, 0, 3, false)
+    local function feed(keys)
+      vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(keys, true, false, true), 'tx', false)
+    end
+    -- Command-line-mode mappings run with the pending cmdline live; feeding with
+    -- the 'x' flag makes Lua observe the prefilled cmdline synchronously.
+    local seen
+    vim.keymap.set('c', '<F13>', function()
+      seen = vim.fn.getcmdtype() .. vim.fn.getcmdline()
+      return ''
+    end, { expr = true, silent = true })
+    feed('Vjzt<F13>')
+    assert(seen and seen:find('Tabularize /', 1, true) ~= nil,
+      'visual zt must prefill the cmdline with :Tabularize / (got ' .. tostring(seen) .. ')')
+    feed('<Esc>')
+    assert(vim.fn.getcmdtype() == '' and vim.fn.getcmdline() == '', '<Esc> must leave the cmdline clean')
+    assert(vim.deep_equal(before, vim.api.nvim_buf_get_lines(0, 0, 3, false)), '<Esc> must not change the buffer')
+    vim.api.nvim_win_set_cursor(0, { 1, 0 })
+    vim.cmd('silent! messages clear')
+    feed('Vjzt')
+    feed('<CR>')
+    assert(vim.fn.getcmdtype() == '', 'visual zt + <CR> must close the cmdline')
+    assert(vim.deep_equal(before, vim.api.nvim_buf_get_lines(0, 0, 3, false)),
+      'empty pattern + <CR> must leave the selection unchanged')
+    assert(vim.fn.execute('messages'):find('Unrecognized command', 1, true) == nil,
+      'empty pattern + <CR> must be a silent no-op')
+    pcall(vim.keymap.del, 'c', '<F13>')
+    vim.fn.delete(tmp)
+  end
+
+  -- illuminate must fall back to the regex provider: coc is not a vim.lsp client,
+  -- so an lsp-only provider list never highlights anything here.
+  local illuminate_cfg = require('illuminate.config').get_raw()
+  assert(vim.tbl_contains(illuminate_cfg.providers, 'regex'), 'illuminate providers must include regex')
+  assert(vim.tbl_contains(illuminate_cfg.providers, 'lsp'), 'illuminate keeps the lsp provider first')
+  assert(illuminate_cfg.delay == 300 and illuminate_cfg.min_count_to_highlight == 2 and illuminate_cfg.large_file_cutoff == 2000)
+  -- The groups illuminate actually paints must exist (regression: the config
+  -- created a dead lowercase `illuminatedWord` group instead).
+  for _, group in ipairs({ 'IlluminatedWordText', 'IlluminatedWordRead', 'IlluminatedWordWrite' }) do
+    local hl = vim.api.nvim_get_hl(0, { name = group, link = false })
+    assert(next(hl) ~= nil and hl.undercurl == true, group .. ' must be defined with undercurl')
+  end
+
+  -- which-key leaves must point at things that exist: gitgutter is deferred, so
+  -- its <Plug> maps do not exist at startup and the leaves use the command shims.
+  do
+    local git = vim.g.which_key_map.g
+    for key, command in pairs({ h = 'GitGutterPreviewHunk', j = 'GitGutterNextHunk', k = 'GitGutterPrevHunk',
+      S = 'GitGutterStageHunk', u = 'GitGutterUndoHunk' }) do
+      assert(git[key] and git[key][1] == ':' .. command, 'which-key g.' .. key .. ' must use :' .. command)
+      assert(vim.fn.exists(':' .. command) == 2, ':' .. command .. ' must exist at startup')
+    end
+    -- coc-translator registers its <Plug> only after the extension activates,
+    -- and markdown-preview's maps are buffer-local; both are documented and
+    -- checked for the command shim instead.
+    assert(vim.g.which_key_map.a.s[1] == '<Plug>(coc-translator-p)', 'a.s uses the coc-translator <Plug>')
+    assert(vim.fn.exists(':MarkdownPreview') == 2, ':MarkdownPreview must exist at startup')
+  end
+
+  -- :GGrep must bail out (notify, no error) outside a git work tree.
+  do
+    local cwd = vim.fn.getcwd()
+    local notified
+    local notify = vim.notify
+    vim.notify = function(msg, level) notified = { msg, level } end
+    local ok
+    vim.cmd('cd /tmp')
+    ok = pcall(vim.cmd, 'GGrep somepattern')
+    vim.cmd('cd ' .. vim.fn.fnameescape(cwd))
+    vim.notify = notify
+    assert(ok, ':GGrep outside a repo must not raise')
+    assert(notified and notified[1]:find('not inside a git work tree', 1, true), ':GGrep outside a repo must notify')
+    assert(notified[2] == vim.log.levels.WARN, ':GGrep warns')
+  end
+
+  -- gpt must stay unconfigured (and silent) without an API key.
+  assert(vim.g.gpt_api_key == nil or type(vim.g.gpt_api_key) == 'string', 'gpt_api_key unset without ARK_API_KEY')
+  if vim.env.ARK_API_KEY == nil or vim.env.ARK_API_KEY == '' then
+    assert(vim.g.gpt_api_key == nil, 'gpt.setup must not run without ARK_API_KEY')
+  end
+
+  -- Copilot is lazy: the mapping must not reference a missing autoload function.
+  do
+    local m = vim.fn.maparg('<M-CR>', 'i', false, true)
+    assert(m.callback ~= nil, '<M-CR> must be a Lua callback, not a copilot#Accept() expr string')
+    assert(m.rhs == nil or m.rhs == '', '<M-CR> must not map straight to copilot#Accept')
+    assert(m.expr == 1)
+    assert(vim.g.loaded_copilot == nil, 'copilot must stay unloaded at startup')
+    local ok, result = pcall(m.callback)
+    assert(ok, '<M-CR> callback must never throw E117')
+    assert(type(result) == 'string', '<M-CR> callback must return a string')
+  end
+end
+
+local ok, err = xpcall(assertions, debug.traceback)
+if not ok then
+  io.stderr:write('Lua configuration smoke tests FAILED\n' .. tostring(err) .. '\n')
+  vim.cmd('cquit 1')
+else
+  print('Lua configuration smoke tests passed')
+end

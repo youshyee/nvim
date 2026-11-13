@@ -10,8 +10,9 @@ end
 -- keys such as `J`, `K`, `S`, and `<C-r>`.
 cmd('n', '<C-s>', 'write', { silent = true, desc = 'Write buffer' })
 cmd('n', '<C-q>', 'q', { silent = true, desc = 'Quit window' })
-map('x', '<', '<gv', { desc = 'Indent and keep selection' })
-map('x', '>', '>gv', { desc = 'Unindent and keep selection' })
+map('x', '<', '<gv', { desc = 'Unindent and keep selection' })
+map('x', '>', '>gv', { desc = 'Indent and keep selection' })
+map({ 'n', 'o' }, '<Bar>', ':join!<CR>', { desc = 'Join lines' })
 map('x', '<Bar>', ':join!<CR>', { desc = 'Join selected lines' })
 
 map('x', 'K', ":move '<-2<CR>gv-gv", { desc = 'Move selection up' })
@@ -19,17 +20,17 @@ map('x', 'J', ":move '>+1<CR>gv-gv", { desc = 'Move selection down' })
 
 -- Ctrl-h remains Backspace in insert mode. Window navigation belongs in
 -- normal/terminal mode; this also keeps Coc's snippet fallback reliable.
-for _, direction in ipairs({ h = 'h', j = 'j', k = 'k', l = 'l' }) do
+for _, direction in ipairs({ 'h', 'j', 'k', 'l' }) do
   map('n', '<C-' .. direction .. '>', '<C-w>' .. direction, { desc = 'Go to ' .. direction .. ' window' })
-end
-for _, direction in pairs({ h = 'h', j = 'j', k = 'k', l = 'l' }) do
   map('t', '<C-' .. direction .. '>', '<C-\\><C-n><C-w>' .. direction, { desc = 'Go to ' .. direction .. ' window' })
 end
 map('t', '<C-n>', '<C-\\><C-n>', { desc = 'Leave terminal mode' })
 
 map({ 'n', 'x' }, '`', '~', { desc = 'Toggle case' })
-map('n', 'zz', '<Esc>/<++><CR>:nohlsearch<CR>c4l', { desc = 'Insert placeholder' })
-map('n', ',.', '<Esc>a<++><Esc>', { desc = 'Insert placeholder' })
+-- Stock `zz` (center cursor) is deliberately left unmapped. The placeholder
+-- jump lives on `,.` in Normal mode (original `zz` behaviour: find `<++>`,
+-- delete it and insert there); the insert-mode abbreviation below inserts one.
+map('n', ',.', '/<++><CR>:nohlsearch<CR>c4l', { desc = 'Jump to next placeholder' })
 vim.cmd('iabbrev ,. <++>')
 cmd('n', 'zx', 'nohlsearch', { desc = 'Clear search highlight' })
 

@@ -57,7 +57,9 @@ vim.api.nvim_create_autocmd('CursorHold', {
   callback = function() pcall(vim.fn['CocActionAsync'], 'highlight') end,
 })
 g.snips_author = 'Xinyu Yang'
-vim.opt.statusline:prepend("%{coc#status()}%{get(b:,'coc_current_function','')}")
+-- The previous `vim.opt.statusline:prepend("%{coc#status()}…")` was dead code:
+-- airline replaces 'statusline' wholesale with %!airline#statusline(1), and its
+-- whitelisted `coc` extension already renders coc status/current function.
 
 -- VimL wrapper so :call Show_documentation() and exists('*Show_documentation') keep working.
 vim.cmd([[

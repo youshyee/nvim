@@ -23,7 +23,13 @@ end, { desc = 'Show configuration dependency status' })
 
 local gpt_ok, gpt = pcall(require, 'gpt')
 if gpt_ok then
-  pcall(gpt.setup, { api_key = vim.env.ARK_API_KEY })
+  -- gpt.nvim prints a nag on setup when api_key is nil, which would land in
+  -- stdout and :messages on every start. Configuring is only meaningful with a
+  -- real key; without one the plugin simply stays unconfigured and silent.
+  local api_key = vim.env.ARK_API_KEY
+  if type(api_key) == 'string' and api_key ~= '' then
+    pcall(gpt.setup, { api_key = api_key })
+  end
   local function gmap(mode, lhs, name, opts)
     if type(gpt[name]) == 'function' then vim.keymap.set(mode, lhs, gpt[name], opts) end
   end
@@ -82,6 +88,15 @@ endfunction
 
 -- AsyncTasks picker from the original script-local implementation.
 local function async_task_fzf()
+  -- asynctasks.vim is deferred (`on = 'AsyncTask'`), so its autoload function
+  -- is missing until the plugin is loaded; load it explicitly before calling.
+  if vim.fn.exists('*asynctasks#source') == 0 then
+    pcall(vim.fn['plug#load'], 'asynctasks.vim')
+  end
+  if vim.fn.exists('*asynctasks#source') == 0 then
+    vim.notify('AsyncTask picker needs asynctasks.vim; run :PlugInstall', vim.log.levels.WARN)
+    return
+  end
   local rows = vim.fn['asynctasks#source'](vim.o.columns * 48 / 100)
   local source = {}
   for _, row in ipairs(rows) do source[#source + 1] = row[1] .. '  ' .. row[2] .. '  : ' .. row[3] end

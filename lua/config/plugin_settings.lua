@@ -11,10 +11,17 @@ local plugmap = function(mode, lhs, rhs, opts)
   opts = vim.tbl_extend('force', { remap = true }, opts or {})
   map(mode, lhs, rhs, opts)
 end
-local plugin_group = vim.api.nvim_create_augroup('youshyee_plugin_settings', { clear = true })
 
 -- Plugin options previously sourced from plugconfig/*.vim.
+-- Moving this pin before plug#end() was measured and does NOT reduce the theme
+-- load: vim-airline's own plugin dereferences `g:airline#themes#<name>#palette`
+-- (autoload load #1) and then `:runtime`s the same file inside switch_theme
+-- (load #2). Dropping the pin entirely does give a single load (airline picks
+-- the theme matching g:colors_name), but that is an unrequested behaviour change.
+g.airline_theme = 'gruvbox'
 g.airline_powerline_fonts = 1
+-- Whitelist trims unused extension loading.
+g.airline_extensions = { 'branch', 'hunks', 'fugitiveline', 'tabline', 'whitespace', 'wordcount', 'coc', 'nvimlsp', 'vimtex', 'bookmark' }
 g.airline_section_x = '%{ScrollStatus()} '
 local ok, value = pcall(vim.fn['airline#section#create_right'], { 'filetype' })
 if ok then g.airline_section_y = value end
@@ -47,7 +54,7 @@ g.closetag_shortcut = '>'
 
 g.coc_global_extensions = {
   'coc-sh', 'coc-texlab', 'coc-vimtex', 'coc-html', 'coc-json', 'coc-yank',
-  'coc-gitignore', 'coc-vimlsp', 'coc-lists', 'coc-git', 'coc-sourcekit',
+  'coc-gitignore', 'coc-vimlsp', 'coc-lists', 'coc-git',
   'coc-translator', 'coc-yaml', 'coc-actions', 'coc-diagnostic', 'coc-prettier',
   'coc-pyright', 'coc-syntax', 'coc-eslint', 'coc-tsserver',
 }
@@ -56,7 +63,23 @@ g.coc_global_extensions = {
 g.copilot_enabled = false
 g.copilot_no_tab_map = true
 g.copilot_filetypes = { md = false, tex = false, csv = false }
-vim.keymap.set('i', '<M-CR>', 'copilot#Accept("")', {
+-- Copilot is deferred (`on = 'Copilot'`), so `copilot#Accept()` does not exist
+-- until the plugin is loaded. A plain expr mapping to that function throws
+-- E117 on first use. This callback loads the plugin on first key press (the
+-- documented vim-plug API) and only falls back to the literal <M-CR> keycode —
+-- with no error — if the load genuinely fails.
+local function copilot_accept()
+  local ok, result = pcall(vim.fn['copilot#Accept'], '')
+  if not ok and vim.fn.exists('*copilot#Accept') == 0 then
+    pcall(vim.fn['plug#load'], 'copilot.vim')
+    ok, result = pcall(vim.fn['copilot#Accept'], '')
+  end
+  if ok and type(result) == 'string' then
+    return result
+  end
+  return vim.api.nvim_replace_termcodes('<M-CR>', true, false, true)
+end
+vim.keymap.set('i', '<M-CR>', copilot_accept, {
   expr = true,
   replace_keycodes = false,
   silent = true,
@@ -79,7 +102,7 @@ g.floaterm_height = 0.8
 g.floaterm_wintitle = 0
 g.floaterm_autoclose = 1
 
-cmd('n', '\\gb', 'Gblame')
+cmd('n', '\\gb', 'Git blame')
 
 g.fzf_action = { ['ctrl-t'] = 'tab split', ['ctrl-x'] = 'split', ['ctrl-v'] = 'vsplit' }
 g.fzf_history_dir = '~/.local/share/fzf-history'
@@ -133,19 +156,19 @@ vim.keymap.set('i', '<C-x><C-p>', function()
 end, { expr = true })
 vim.api.nvim_create_user_command('GGrep', function(opts)
   local root = vim.fn.systemlist('git rev-parse --show-toplevel')[1]
+  if vim.v.shell_error ~= 0 or type(root) ~= 'string' or root == '' or vim.fn.isdirectory(root) ~= 1 then
+    vim.notify('GGrep: not inside a git work tree', vim.log.levels.WARN)
+    return
+  end
   local preview = fzf_preview({ dir = root })
   vim.fn['fzf#vim#grep']('git grep --line-number ' .. vim.fn.shellescape(opts.args), 0, preview, opts.bang and 1 or 0)
 end, { bang = true, nargs = '*' })
 
--- GitGutter.
+-- GitGutter. Signs belong to coc-git; gitgutter keeps CursorHold refresh and hunk maps.
 g.gitgutter_signs = 0
 g.gitgutter_map_keys = 0
 g.gitgutter_override_sign_column_highlight = 0
 g.gitgutter_preview_win_floating = 1
-vim.api.nvim_create_autocmd('BufWritePost', {
-  group = plugin_group,
-  callback = function() vim.cmd('GitGutter') end,
-})
 cmd('n', '\\gf', 'GitGutterFold')
 cmd('n', '\\h', 'GitGutterPreviewHunk')
 cmd('n', '\\-', 'GitGutterPrevHunk')
@@ -155,11 +178,32 @@ g.goyo_width = 120
 g.goyo_linenr = 10
 g.goyo_height = '90%'
 
-g.Illuminate_delay = 550
-g.Illuminate_ftblacklist = { 'nerdtree' }
-g.Illuminate_ftwhitelist = { 'vim', 'sh', 'python' }
-g.Illuminate_highlightUnderCursor = 0
-vim.api.nvim_set_hl(0, 'illuminatedWord', { undercurl = true })
+-- LSP-only highlighting never fires under CoC: coc manages its own clients and
+-- does not register with vim.lsp, so `illuminate.providers.lsp.is_ready()` is
+-- always false here. Keep lsp first (for real vim.lsp setups) and fall back to
+-- the regex provider, which is the one that actually works with coc.
+local illuminate_ok, illuminate = pcall(require, 'illuminate')
+if illuminate_ok then
+  illuminate.configure({
+    delay = 300,
+    providers = { 'lsp', 'regex' },
+    min_count_to_highlight = 2,
+    large_file_cutoff = 2000,
+  })
+end
+-- vim-illuminate paints IlluminatedWordText/Read/Write (theme supplies the
+-- colour). :colorscheme clears every group defined before it, and gruvbox runs
+-- after this file, so re-apply on ColorScheme as well.
+local function illuminate_highlights()
+  for _, group in ipairs({ 'IlluminatedWordText', 'IlluminatedWordRead', 'IlluminatedWordWrite' }) do
+    vim.api.nvim_set_hl(0, group, { undercurl = true })
+  end
+end
+illuminate_highlights()
+vim.api.nvim_create_autocmd('ColorScheme', {
+  group = vim.api.nvim_create_augroup('youshyee_illuminate', { clear = true }),
+  callback = illuminate_highlights,
+})
 
 g.mkdp_auto_start = 0
 g.mkdp_auto_close = 1
@@ -196,7 +240,6 @@ g.maximizer_set_mapping_with_bang = 0
 g.python_highlight_all = 1
 g.vim_jsx_pretty_colorful_config = 1
 g.no_csv_maps = 1
-vim.cmd('set re=0')
 
 g.rainbow_pairs = { { '(', ')' }, { '[', ']' }, { '{', '}' } }
 g.rainbow_conf = {
@@ -218,7 +261,6 @@ g.rainbow_active = 1
 
 g.ranger_map_keys = 0
 g.bclose_no_plugin_maps = 1
-g.NERDTreeHijackNetrw = 0
 g.ranger_replace_netrw = 1
 g.rooter_patterns = { '__vim_project_root', '.git/' }
 
@@ -267,12 +309,15 @@ g.werewolf_night_themes = { 'deus', 'dracula', 'tokyonight', 'codemonkey', 'dark
 g.werewolf_day_start = 8
 g.werewolf_day_end = 15
 
-g.windowswap_map_keys = 0
 g.AutoPairsMapSpace = 0
+-- Coc owns insert <CR>; auto-pairs must not wrap it.
+g.AutoPairsMapCR = 0
 g.loaded_perl_provider = 0
 g.loaded_ruby_provider = 0
 
 -- Plugin mappings.
 plugmap('n', 's', '<plug>(SubversiveSubstitute)')
 plugmap('n', 'ss', '<plug>(SubversiveSubstituteLine)')
-map('v', 'zt', ':Tabularize /', { remap = false })
+-- Prefill the cmdline on purpose (matches the original `vnoremap zt :Tabularize /`):
+-- the user types the delimiter and presses <CR> to complete it.
+map('v', 'zt', ':Tabularize /', { remap = false, desc = 'Tabularize (type delimiter)' })

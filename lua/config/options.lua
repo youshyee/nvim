@@ -28,7 +28,6 @@ opt.mouse = 'a'
 -- the directory while a file is being written.
 opt.backup = false
 opt.writebackup = false
-opt.lazyredraw = true
 opt.list = true
 opt.listchars = { tab = '| ', trail = '▫' }
 opt.expandtab = false
@@ -44,7 +43,8 @@ opt.relativenumber = true
 -- Keep diagnostics and Git signs from shifting the text horizontally.
 opt.signcolumn = 'yes'
 opt.scrolloff = 8
-opt.sessionoptions = { 'buffers', 'curdir', 'folds', 'help', 'localoptions', 'tabpages', 'terminal', 'winsize' }
+opt.autoread = true
+opt.sessionoptions = { 'buffers', 'curdir', 'folds', 'help', 'localoptions', 'tabpages', 'terminal', 'winsize', 'skiprtp' }
 opt.shiftwidth = 2
 opt.shortmess:append('c')
 opt.showcmd = true
@@ -55,18 +55,19 @@ opt.splitbelow = true
 opt.splitright = true
 opt.tabstop = 2
 opt.textwidth = 0
-opt.updatetime = 300
+opt.updatetime = 200
 opt.viewoptions = { 'cursor', 'folds', 'slash', 'unix' }
 opt.virtualedit = 'block'
-opt.visualbell = true
-opt.wildmenu = true
 opt.wrap = true
 opt.showtabline = 2
 opt.termguicolors = true
-vim.cmd('syntax on')
--- t_ut, t_Co and ttyfast are legacy Vim terminal options and are not
--- exposed by Neovim; termguicolors provides the supported equivalent.
-g.NVIM_TUI_ENABLE_TRUE_COLOR = 1
+opt.confirm = true
+opt.jumpoptions = 'view'
+opt.wildmode = 'longest:full,full'
+opt.undolevels = 10000
+-- Syntax highlighting is enabled by default; plug#end() also runs :syntax enable.
+-- t_ut, t_Co and ttyfast are legacy Vim terminal options and are not exposed by
+-- Neovim; termguicolors provides the supported equivalent.
 
 local state_dir = vim.fn.stdpath('state')
 local swap_dir = state_dir .. '/swap'
@@ -109,7 +110,7 @@ vim.api.nvim_create_autocmd('BufWritePre', {
     -- Trailing spaces are meaningful in Markdown hard line breaks. Also avoid
     -- touching terminal, prompt, and other special buffers.
     if not vim.bo[buf].modifiable or vim.bo[buf].buftype ~= ''
-        or vim.bo[buf].filetype == 'markdown' then
+        or vim.bo[buf].filetype == 'markdown' or vim.bo[buf].binary then
       return
     end
     local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)

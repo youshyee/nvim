@@ -50,25 +50,24 @@ vim.api.nvim_create_autocmd('FileType', {
 -- and terminal sessions predictable.
 
 require('config.plugins')
--- A legacy plugin may change terminal key timing while loading; enforce the
--- user-facing values after startup so leader and terminal mappings are stable.
+-- terminal key timing is re-asserted after plugin startup so leader and
+-- terminal mappings are stable (terminus used to lower ttimeoutlen to 10).
 vim.opt.timeout = true
 vim.opt.timeoutlen = 500
 vim.opt.ttimeout = true
 vim.opt.ttimeoutlen = 50
-vim.api.nvim_create_autocmd('VimEnter', {
-  group = user_group,
-  callback = function() vim.opt.ttimeoutlen = 50 end,
-})
 -- Coc restores comment formatting flag during startup in the Vimscript baseline.
 vim.opt.formatoptions:append('c')
 
-pcall(vim.cmd, 'colorscheme gruvbox')
+local colorscheme_ok = pcall(vim.cmd, 'colorscheme gruvbox')
+if not colorscheme_ok then
+  vim.notify('colorscheme gruvbox is unavailable; using the default colorscheme', vim.log.levels.WARN)
+end
 vim.api.nvim_set_hl(0, 'NonText', { ctermfg = 'gray', fg = 'grey10' })
 vim.cmd('nohlsearch')
 
 -- Open the machine-specific file when it has just been created, like the
 -- original init.vim did.
 if machine_just_created then
-  vim.cmd('edit ' .. machine)
+  vim.cmd('edit ' .. vim.fn.fnameescape(machine))
 end

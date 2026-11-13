@@ -43,11 +43,11 @@
 	"diagnostic.hintSign": "ஐ",
 	"diagnostic.displayByAle": false,
 	"diagnostic.refreshOnInsertMode": false,
-	"diagnostic.checkCurrentLine": true,
+	"diagnostic.checkCurrentLine": false,
 	"diagnostic.virtualTextPrefix": " ❯❯❯ ",
 	"diagnostic.virtualText": true,
 	"diagnostic.messageTarget": "echo",
-	"codeLens.enable": true,
+	"codeLens.enable": false,
 	//list
 	"list.previewHighlightGroup": "Statement",
 	"list.nextKeymap": "<C-j>",
@@ -72,7 +72,7 @@
 	"typescript.format.enabled": true,
 	//explorer
 	//git
-	"git.enableGutters": true,
+	"git.enableGutters": false,
 	"git.branchCharacter": "\uf408",
 	"git.addGBlameToBufferVar": false,
 	"git.addGBlameToVirtualText": false,
@@ -90,11 +90,11 @@
 	"git.enableGlobalStatus": false,
 
 	//python right
-	"python.pythonPath":"pythonvim",
+	"python.pythonPath":"/usr/bin/python3",
 	"pyright.inlayHints.functionReturnTypes": false,
 	"pyright.inlayHints.variableTypes": false,
 	"html.format.enable": true,
-	"javascript.referencesCodeLens.enable": true,
+	"javascript.referencesCodeLens.enable": false,
 	"javascript.showUnused": true,
 	"javascript.suggest.names": true,
 	"javascript.suggestionActions.enabled": true,
@@ -124,46 +124,11 @@
 	},
 
 	"languageserver": {
-		"latex": {
-			"command": "/usr/bin/texlab",
-			"ignoredRootPaths": ["~"],
-			"filetypes": ["tex", "bib", "plaintex", "context"]
-		},
-		"lua": {
-			"command": "lua-lsp",
-			"filetypes": ["lua"]
-		},
-		"golang": {
-			"command": "gopls",
-			"rootPatterns": ["go.mod"],
-			"filetypes": ["go"],
-			"initializationOptions": {
-				"gocodeCompletionEnabled": true,
-				"diagnosticsEnabled": true,
-				"lintTool": "golint"
-			}
-		},
 		"bash": {
 			"command": "bash-language-server",
 			"args": ["start"],
 			"filetypes": ["sh"],
 			"ignoredRootPaths": [""]
-		},
-		"ccls": {
-			"command": "ccls",
-			"filetypes": ["c", "cpp", "cuda", "objc", "objcpp"],
-			"rootPatterns": [
-				".ccls",
-				".ccls-root",
-				"compile_commands.json",
-				".git/",
-				".hg/"
-			],
-			"initializationOptions": {
-				"cache": {
-					"directory": "/tmp/ccls"
-				}
-			}
 		}
 	}
 }
