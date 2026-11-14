@@ -16,7 +16,17 @@ opt.cursorline = true
 opt.foldenable = true
 opt.foldlevel = 99
 opt.foldmethod = 'indent'
-opt.formatoptions:remove({ 'c', 'r', 'o' })
+-- formatoptions deliberately untouched: master:general/settings.vim:22 had
+--   set formatoptions-=cro   " Stop newline continution of comments
+-- but `-=` is ATOMIC in Vim and Neovim: flags are removed only when *every*
+-- letter in the list is present. `r` and `o` are absent from the default `tcqj`,
+-- so measured (`tcqj` + `-=cro` -> `tcqj`, `-=co` -> `tcqj`, `-=cq` -> `tj`),
+-- that master line removed nothing. Master's live value was therefore `tcqj`,
+-- with `c` (comment continuation) ON, which is the behaviour the owner has
+-- always had. Porting it as an explicit `remove({ 'c', 'r', 'o' })` produced
+-- `tqj` and changed Enter-after-comment behaviour; that is a deviation, not
+-- parity, so it is removed here. To turn comment continuation off on purpose:
+--   vim.opt.formatoptions:remove('c')
 opt.hidden = true
 opt.ignorecase = true
 opt.inccommand = 'split'
@@ -56,7 +66,8 @@ opt.splitright = true
 opt.tabstop = 2
 opt.textwidth = 0
 opt.updatetime = 200
-opt.viewoptions = { 'cursor', 'folds', 'slash', 'unix' }
+-- `slash` and `unix` are deprecated (always enabled); master's extra members were no-ops.
+opt.viewoptions = { 'cursor', 'folds' }
 opt.virtualedit = 'block'
 opt.wrap = true
 opt.showtabline = 2

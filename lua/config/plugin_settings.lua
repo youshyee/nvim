@@ -105,7 +105,10 @@ cmd('n', '\\gb', 'Git blame')
 g.fzf_action = { ['ctrl-t'] = 'tab split', ['ctrl-x'] = 'split', ['ctrl-v'] = 'vsplit' }
 g.fzf_history_dir = '~/.local/share/fzf-history'
 g.fzf_buffers_jump = 1
-g.fzf_tags_command = 'ctags -R'
+-- Only advertise a tag generator when ctags actually exists: otherwise :Tags/:BTags
+-- stops at an interactive "tags not found. Generate? (y/N)" prompt and, if confirmed,
+-- dies with `sh: ctags: command not found` and "Failed to create tags".
+if vim.fn.executable('ctags') == 1 then g.fzf_tags_command = 'ctags -R' end
 g.fzf_layout = {
   up = '~90%',
   window = { width = 0.8, height = 0.8, yoffset = 0.5, xoffset = 0.5, highlight = 'Todo', border = 'sharp' },
@@ -167,6 +170,33 @@ vim.api.nvim_create_user_command('GGrep', function(opts)
   local command = 'git grep --line-number ' .. vim.fn.shellescape(opts.args) .. ' || true'
   vim.fn['fzf#vim#grep'](command, 0, preview, opts.bang and 1 or 0)
 end, { bang = true, nargs = '*' })
+
+-- `:Tags` shells out to universal-ctags only when `tagfiles()` is empty: fzf.vim
+-- asks "tags not found. Generate? (y/N)" and then runs `g:fzf_tags_command`. With
+-- no ctags binary that prompt is a dead end, so `:Tags` is replaced only while no
+-- tags file is available; as soon as one exists (a project `tags` file, or `&tags`)
+-- the override delegates to fzf.vim's own implementation, which needs no ctags.
+-- `:BTags` has no such escape hatch: it always pipes `ctags -f -` over the current
+-- buffer, so with no ctags it throws ("Failed to extract tags"), hence the
+-- unconditional replacement. With ctags installed neither override exists.
+if vim.fn.executable('ctags') == 0 then
+  local function tags_notice(name)
+    vim.notify(':' .. name .. ' needs universal-ctags; install it to search tags', vim.log.levels.WARN)
+  end
+  vim.api.nvim_create_user_command('Tags', function(opts)
+    if #vim.fn.tagfiles() > 0 then
+      -- Same call as plugin/fzf.vim's own `:Tags` definition.
+      vim.fn['fzf#vim#tags'](opts.args,
+        vim.fn['fzf#vim#with_preview']({ placeholder = '--tag {2}:{-1}:{3..}' }),
+        opts.bang and 1 or 0)
+      return
+    end
+    tags_notice('Tags')
+  end, { bang = true, nargs = '*', force = true })
+  vim.api.nvim_create_user_command('BTags', function()
+    tags_notice('BTags')
+  end, { bang = true, nargs = '*', force = true })
+end
 
 -- GitGutter. Signs belong to coc-git; gitgutter keeps CursorHold refresh and hunk maps.
 g.gitgutter_signs = 0

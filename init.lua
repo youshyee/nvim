@@ -50,14 +50,6 @@ vim.api.nvim_create_autocmd('FileType', {
 -- and terminal sessions predictable.
 
 require('config.plugins')
--- terminal key timing is re-asserted after plugin startup so leader and
--- terminal mappings are stable (terminus used to lower ttimeoutlen to 10).
-vim.opt.timeout = true
-vim.opt.timeoutlen = 500
-vim.opt.ttimeout = true
-vim.opt.ttimeoutlen = 50
--- Coc restores comment formatting flag during startup in the Vimscript baseline.
-vim.opt.formatoptions:append('c')
 
 local colorscheme_ok = pcall(vim.cmd, 'colorscheme gruvbox')
 if not colorscheme_ok then
@@ -66,8 +58,24 @@ end
 vim.api.nvim_set_hl(0, 'NonText', { ctermfg = 'gray', fg = 'grey10' })
 vim.cmd('nohlsearch')
 
--- Open the machine-specific file when it has just been created, like the
--- original init.vim did.
+-- Open the machine-specific file when it has just been created. This deliberately
+-- deviates from init.vim in two ways. First, the opening is deferred to VimEnter:
+-- editing a .lua buffer during config load installs the lua ftplugin's window-local
+-- 'formatoptions', and vim-polyglot's global `set formatoptions+=j` then copies that
+-- buffer-local value into the global option, corrupting it for every later buffer
+-- (measured: global fo became croqlj). That is why the deferral exists.
+-- Second, the file is skipped when an explicit file argument was given: init.vim
+-- opened _machine_specific.vim unconditionally, so `nvim some/file` listed both the
+-- argument and the generated file (measured on master and on 9883691). Skipping it
+-- there is intentional. Headless `--headless` never fires VimEnter, so a scripted
+-- run sees no extra buffer.
 if machine_just_created then
-  vim.cmd('edit ' .. vim.fn.fnameescape(machine))
+  vim.api.nvim_create_autocmd('VimEnter', {
+    once = true,
+    callback = function()
+      if vim.fn.argc() == 0 and vim.api.nvim_buf_get_name(0) == '' then
+        vim.cmd('edit ' .. vim.fn.fnameescape(machine))
+      end
+    end,
+  })
 end

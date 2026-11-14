@@ -18,7 +18,13 @@ local function assertions()
   local fo = vim.opt_global.formatoptions:get()
   assert(vim.opt_global.timeout:get() and vim.opt_global.timeoutlen:get() == 500)
   assert(vim.opt_global.ttimeout:get() and vim.opt_global.ttimeoutlen:get() == 50)
-  assert(fo.t and fo.c and fo.q and fo.j and not fo.r and not fo.o)
+  -- formatoptions must match master's LIVE value, `tcqj`. master had
+  -- `set formatoptions-=cro` but `-=` is ATOMIC: a flag is removed only when every
+  -- letter of the list is present, and `r`/`o` are absent from the default `tcqj`,
+  -- so that line removed nothing (measured: tcqj + -=cro -> tcqj, -=co -> tcqj,
+  -- -=cq -> tj). Master therefore ran with `c` (comment continuation) ON. Do not
+  -- "fix" this from the misleading master line: asserting not fo.c would be wrong.
+  assert(fo.t and fo.c and fo.q and fo.j, 'formatoptions must stay at master\'s tcqj (got ' .. tostring(fo) .. ')')
   assert(vim.g.mapleader == ' ' and vim.g.maplocalleader == '\\')
   assert(type(vim.g.mkdp_browser) == 'string' and vim.g.mkdp_browser ~= '')
   assert(#vim.tbl_keys(vim.g.plugs) == 55)

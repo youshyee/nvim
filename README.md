@@ -15,7 +15,13 @@ After installing Neovim:
 2. Run `:checkhealth`; Python plugins require Python 3 and `pynvim`; CoC requires Node.js 20.19.0 or newer.
 3. Install `ripgrep`, `ranger`, and `fzf` for file/search commands.
 4. Install `ctags` (universal-ctags) so `<Space>s T` (`:Tags`) and `<Space>s s`
-   (`:BTags`) can build a tag list; without it both open an empty picker.
+   (`:BTags`) can build a tag list. When `ctags` is missing, `g:fzf_tags_command`
+   is left unset and `:BTags` (which always pipes `ctags -f -` over the buffer) is
+   replaced by a warning notification instead of failing with "Failed to extract
+   tags". `:Tags` keeps working whenever a tags file exists — a project `tags` file
+   or `&tags` — and only warns (rather than stopping at an interactive
+   "Generate? (y/N)" prompt that then fails with `sh: ctags: command not found`)
+   when there is no tags file to read.
 5. Install `xclip` for Linux/Xorg clipboard support. With `clipboard=unnamedplus`
    and no X display, any register write (including the delete in the `,.` mapping)
    echoes `clipboard: No provider`; that is truthful environment reporting, not a
@@ -28,9 +34,18 @@ raised `E519: Option not supported: noshellslash` on Neovim 0.12/Linux),
 and the providers configured here could not work under CoC) and seven inert
 `plugged/` directories that were never declared.
 
-The generated `_machine_specific.lua` file is the place for machine-dependent
-settings such as the Python 3 provider and Markdown browser. Do not hard-code
-those paths in the shared Lua modules.
+The generated `_machine_specific.lua` file holds machine-dependent settings: the
+Python 3 provider and the Markdown browser. `init.lua` copies
+`default_configs/_machine_specific_default.lua` to it **once**, on the first run —
+the template probes candidate interpreters (`pythonnvim`, `/usr/bin/python3`,
+`exepath('python3')`) for a working `import pynvim` and writes a **static**
+`python3_host_prog` pin into the generated file. That file is then sourced as-is,
+so later starts do no probing at all; **delete `_machine_specific.lua` to re-run
+the probe**. (Re-probing on every boot respawns one python process per start: with
+`python3 -c 'import pynvim'` costing 67 ms median on its own, an interleaved A/B of
+8 pairs measured 177 ms with the probe vs 68 ms with a cached pin — +109 ms,
+loader cache cold or warm.) Do not hard-code those
+paths in the shared Lua modules.
 
 Run `bash tests/run.sh` after configuration changes to execute the headless
 smoke tests.
@@ -38,13 +53,35 @@ smoke tests.
 ## Startup
 
 Measured on this machine (NVIM v0.12.6): `nvim --headless -u init.lua +qa` takes
-**65.458–76.576 ms** of internal `--startuptime` time across 5 runs (median
-72.416 ms). Opening a real `.py` file adds ≈5–10 ms of wall clock. For scale,
-`-u NONE` alone costs ≈3–4 ms internal and ≈0.012 s wall.
+**66–78 ms** of internal `--startuptime` time (7 runs, median 71 ms) and
+**75–90 ms** wall (7 runs, median 83 ms). For scale, `-u NONE` alone costs a
+median **6.8 ms** internal (9 runs, 3.6–8.4 ms) and ≈0.012 s wall.
+
+Method and limits, so the numbers below can be trusted for what they claim: startup
+figures are medians of at least 5 runs; **run-to-run noise on this box is ±10 ms**,
+larger than most single-plugin costs, so anything inside that band is reported as
+unmeasurable rather than as a win. Per-operation figures come from headless
+`vim.loop.hrtime()` loops with a `-u NONE` control, repeated 5–7 times on a
+5000-line plain-text file with the page cache warm.
+
+Per-operation costs:
+
+- **`:e` a 5000-line text file ≈58 ms** (7 runs: 57.5–58.9 ms, median 58.0 ms).
+  The same edit under `-u NONE` takes a median **0.9 ms** (7 runs: 0.45–1.3 ms), so
+  the cost comes from this configuration, not from Neovim's read path. *Which part
+  of the config* is **not established**: this was not attributed to any single
+  plugin, and no candidate is named here.
+- **`:w` the same file ≈12 ms with `undofile`**, **≈3.6 ms without** (7 runs each:
+  11.9–18.5 ms on, 3.4–4.2 ms off), so undo-file bookkeeping is the dominant part
+  of a save here.
+- The config's own `BufWritePre` trailing-whitespace scan (`%s/\s\+$//e`) was
+  **not measurable** at this file size: 7 writes with the autocmds present gave a
+  3.08 ms median, and 7 with every `BufWritePre` autocmd cleared gave 3.25 ms — a
+  difference in the wrong direction and inside the noise.
 
 Removing asyncrun, asynctasks and vim-illuminate produced **no measurable speedup**.
-Interleaved TUI runs the same 5000-line Python buffer, 5 rounds each: startup median
-72.416 ms vs 71.477 ms before (+0.9 ms), `redraw!` 6.42 vs 6.52 ms, synthetic
+An earlier interleaved A/B on this box ran the same 5000-line Python buffer, 5 rounds
+each: startup median 72.4 ms vs 71.5 ms before (+0.9 ms), `redraw!` 6.42 vs 6.52 ms, synthetic
 CursorHold 6.4194 vs 6.4847 ms, and 100×`j`+redraw 60.62 vs 53.81 ms with overlapping
 ranges. All of it sits inside this box's ±10 ms run-to-run noise. The removals are
 justified by correctness (`E519` on Neovim 0.12/Linux, the deprecated `vim.region`
@@ -102,6 +139,13 @@ and `:PlugClean` behave normally.
   (Normal) and block-move (Visual), `<C-r>` → `:call CompileRunGcc()`, `` ` `` → `~`,
   `n`/`N` → `nzzzv`/`Nzzzv`, `<M-1>`…`<M-9>` → `1gt`…`9gt`, and `<M-0>` → `10gt`
   (`<Bar>` is covered in the next bullet).
+- `formatoptions` is left at Neovim's default **`tcqj`**, which is exactly what the
+  Vimscript branch ran with: `c` (comment continuation) is **ON**, so Enter *does*
+  continue a comment leader. master's `set formatoptions-=cro` was a no-op — `-=`
+  is atomic and removes a flag only when every letter of the list is present, while
+  `r`/`o` are absent from `tcqj` (measured: `tcqj` + `-=cro` → `tcqj`, `-=co` →
+  `tcqj`, `-=cq` → `tj`). To turn it off deliberately:
+  `vim.opt.formatoptions:remove('c')`.
 - `<Bar>` (`|`) joins the current line with the next one without a space (`:join!`)
   in Normal, Operator-pending, Visual and Select mode, matching the Vimscript
   branch's `noremap <bar> :join!<CR>`.
