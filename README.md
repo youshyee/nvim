@@ -84,11 +84,27 @@ and `:PlugClean` behave normally.
   active UltiSnips snippet the buffer-local jump maps take over instead.
   Copilot is disabled by default; it now stays unloaded until you run
   `:Copilot setup` (or any `:Copilot` command), so no agent is spawned at startup.
+- Key-timeout settings intentionally differ from the Vimscript branch, which had
+  `set notimeout` + `ttimeoutlen=0`; this tree keeps `timeoutlen=500` and
+  `ttimeoutlen=50`. The only observable difference is a synthetic `ESC` followed
+  by a digit typed more than ~50 ms apart (mapped keys would then be taken as
+  separate presses); real terminals deliver such a pair within one key event, and
+  no mappable single-key is involved, so this is not a shortcut change.
 - `<C-h>/<C-j>/<C-k>/<C-l>` navigate windows in Normal mode. In a terminal,
-  the same keys leave terminal mode and navigate.
-- `<Bar>` (`|`) joins the current line with the next one without a space
-  (`:join!`) in Normal, Operator-pending, Visual and Select mode, matching the
-  Vimscript config on `master`.
+  the same keys leave terminal mode and navigate. Insert `<C-h>` also leaves
+  Insert mode and navigates (Vimscript-branch parity); a plugin's buffer-local
+  map still wins where it installs one (auto-pairs owns insert `<C-h>` as
+  delete-to-pair). Insert `<C-l>` is written for parity but is owned at runtime
+  by UltiSnips' snippet-expand map, exactly as on the Vimscript branch.
+- Keys the Vimscript branch remapped are still remapped here, with the same
+  right-hand side, in the same modes: `;` → `:`, `S` → `:w`, `Q` → `:q`,
+  `U` → `:redo`, `H`/`L` → `0`/`$`, `W`/`B` → `5w`/`5b`, `K`/`J` → `5k`/`5j`
+  (Normal) and block-move (Visual), `<C-r>` → `:call CompileRunGcc()`, `` ` `` → `~`,
+  `n`/`N` → `nzzzv`/`Nzzzv`, `<M-1>`…`<M-9>` → `1gt`…`9gt`, and `<M-0>` → `10gt`
+  (`<Bar>` is covered in the next bullet).
+- `<Bar>` (`|`) joins the current line with the next one without a space (`:join!`)
+  in Normal, Operator-pending, Visual and Select mode, matching the Vimscript
+  branch's `noremap <bar> :join!<CR>`.
 - `:RunFile` or `<Space>a` then `r` compiles/runs supported filetypes.
   Use `:verbose imap <Tab>` when completion behavior is surprising.
 - `\gb` runs `:Git blame` (fugitive); `<Space>g` then `b` does the same.

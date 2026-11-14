@@ -32,11 +32,24 @@ local function assertions()
   assert(vim.fn.exists(':GGrep') == 2 and vim.fn.exists(':Format') == 2 and vim.fn.exists(':Fold') == 2)
   assert(vim.fn.exists(':OR') == 2 and vim.fn.exists(':RunFile') == 2 and vim.fn.exists(':ConfigHealth') == 2)
   assert(vim.fn.exists(':AsyncTaskFzf') == 0 and vim.fn.exists(':AsyncRun') == 0 and vim.fn.exists(':AsyncTask') == 0, 'asyncrun/asynctasks commands must be gone')
-  assert(rhs('n', ';') == nil)
+  -- Shortcut parity with the Vimscript branch is a contract: every key master
+  -- remapped must still be remapped here with master's rhs. The earlier version
+  -- of this file asserted the OPPOSITE (`;`, `K`, `J`, `S`, `<C-r>` unmapped),
+  -- which encoded an audit deviation as intent; those assertions were wrong.
+  assert(rhs('n', ';') == ':', 'master: noremap ; :')
   assert(rhs('n', 'j') == 'gj' and rhs('n', 'k') == 'gk')
-  assert(rhs('n', 'K') == nil and rhs('n', 'J') == nil)
-  assert(rhs('n', 'S') == nil and rhs('n', '<C-r>') == nil)
-  assert(rhs('n', '<C-s>') ~= '' and rhs('n', '<C-q>') ~= '')
+  assert(rhs('n', 'K') == '5k' and rhs('n', 'J') == '5j', 'master: nnoremap K 5k / J 5j')
+  assert(rhs('n', 'S') == ':w<CR>' and rhs('n', '<C-r>') == ':call CompileRunGcc()<CR>',
+    'master: noremap S :w / <C-R> :call CompileRunGcc()')
+  assert(rhs('n', 'Q') == ':q<CR>', 'master: noremap Q :q')
+  assert(rhs('n', '<C-s>') == ':w<CR>' and rhs('n', '<C-q>') == ':q<CR>', '<C-s>/<C-q> write/quit')
+  for _, key in ipairs({ 'H', 'L', 'W', 'B', 'U', '`', 'n', 'N', '<Bar>', ';', 'Q', 'S' }) do
+    assert(rhs('n', key) ~= nil and rhs('x', key) ~= nil and rhs('o', key) ~= nil,
+      'master used `noremap` for ' .. key .. ': Normal, Visual, Select and Operator-pending must all be mapped')
+  end
+  assert(vim.fn.maparg('`', 's', false, true).rhs == '~', 'Select mode gets ` ~ too')
+  assert(vim.fn.maparg('<M-1>', 'x', false, true).rhs == '1gt' and rhs('o', '<M-1>') == '1gt'
+    and rhs('s', '<M-1>') == '1gt', 'master: noremap <M-1> 1gt covers visual/select/op-pending')
   -- master:init.vim mapped Insert-mode <C-j> -> <C-n> and <C-k> -> <C-p>. The Lua
   -- migration dropped both; restored as a recursive alias so coc's global <C-n>/<C-p>
   -- popup handlers still run (a noremap would bypass them, verified by measurement).
@@ -56,7 +69,8 @@ local function assertions()
     vim.api.nvim_buf_del_keymap(0, 'i', '<C-j>')
   end
   assert(vim.fn.maparg('<C-j>', 'i', false, true).buffer == 0, 'global <C-j> returns after the local map is deleted')
-  assert(rhs('t', '<C-h>') ~= '' and rhs('t', '<C-l>') ~= '')
+  assert(rhs('t', '<C-h>') == '<C-\\><C-n><C-w>h' and rhs('t', '<C-l>') == '<C-\\><C-n><C-w>l',
+    'terminal <C-h>/<C-l> leave terminal mode and navigate')
   -- Window navigation (regression: the old ipairs loop over a string-keyed table
   -- iterated zero times, leaving Normal-mode <C-h/j/k/l> unmapped).
   for _, d in ipairs({ 'h', 'j', 'k', 'l' }) do
@@ -178,11 +192,14 @@ local function assertions()
   assert(CocTab() == vim.fn['coc#refresh'](), 'CocTab should refresh after text')
   -- mode coverage of noremap-style maps
   assert(vim.fn.maparg('<M-1>', 'n', false, true).rhs == '1gt', 'M-1 normal')
-  assert(not vim.fn.maparg('<M-1>', 'v', false, true).rhs, 'M-1 visual remains unmapped')
-  assert(vim.fn.maparg('\\p', 'v', false, true).rhs ~= '', 'backslash-p visual')
-  assert(vim.fn.maparg('z/', 'o', false, true).rhs ~= '', 'z/ operator')
+  assert(vim.fn.maparg('<M-1>', 'v', false, true).rhs == '1gt', 'M-1 visual (master noremap)')
+  -- `\p` is deliberately NOT mapped: master's `noremap \p :XTabInfo<CR>` pointed at
+  -- vim-xtabline, which is not installed (`exists(':XTabInfo') == 0` on master too),
+  -- so the key was dead there. Nothing guards it now.
+  assert(vim.fn.maparg('z/', 'o', false, true).rhs == ':TComment<CR>', 'z/ operator (master noremap z/)')
   assert(vim.fn.maparg("'", 'o', false, true).rhs == '<Plug>(easymotion-bd-f)', 'easymotion operator')
-  assert(vim.fn.maparg('<Space>', 's', false, true).rhs ~= '', 'Space select mode')
+  local space_s = vim.fn.maparg('<Space>', 's', false, true).rhs
+  assert(space_s and space_s:find('WhichKeyVisual', 1, true) ~= nil, 'Space select mode opens which-key')
 
   -- visual range behavior (matches the original :move/:join!/:TComment mappings)
   local function visual_behavior(keys, lines)
@@ -219,9 +236,15 @@ local function assertions()
     vim.api.nvim_feedkeys(feed, 'tx', false)
     local jumped = vim.api.nvim_buf_get_lines(0, 2, 3, false)[1]
     assert(jumped == 'three  four', 'zz must delete the marker and leave the text: ' .. tostring(jumped))
+    assert(#jumped == #'three <++> four' - 4, 'zz must delete exactly the 4 marker chars')
     assert(vim.fn.execute('messages'):find('E486', 1, true) == nil, 'a present marker must not raise E486')
     assert(vim.api.nvim_win_get_cursor(0)[1] == 3, 'zz must move the cursor to the marker line')
+    -- `x` in feedkeys completes the pending change and executes the rest of the
+    -- mapping; without it zz stops in Insert with `c4l` still awaiting text (a real
+    -- TTY shows `-- INSERT --`). This assertion therefore describes the harness's
+    -- post-condition, and the buffer checks above describe the mapping's effect.
     assert(vim.api.nvim_get_mode().mode == 'n', 'zz must stay in Normal mode')
+    vim.cmd('silent! stopinsert')
     vim.cmd('silent! messages clear')
 
     -- No marker: the search raises E486, which aborts the mapping before `c4l`;
