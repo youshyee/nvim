@@ -257,19 +257,48 @@ local function assertions()
   assert(blame == ':Git blame<CR>' or blame == '<Cmd>Git blame<CR>', '\\gb should run :Git blame')
   assert(not blame:lower():match('gblame'), 'no mapping may reference :Gblame')
   -- Deferred plugins expose vim-plug command shims and keep their trigger.
-  for _, command in ipairs({ 'Goyo', 'UndotreeToggle', 'MaximizerToggle', 'TComment', 'Tabularize', 'Autoformat', 'GitGutter' }) do
+  -- GitGutter and table-mode are deliberately NOT in this list any more: both
+  -- are eager (master parity), see the assertions below.
+  for _, command in ipairs({ 'Goyo', 'UndotreeToggle', 'MaximizerToggle', 'TComment', 'Tabularize', 'Autoformat' }) do
     assert(vim.fn.exists(':' .. command) == 2, command .. ' deferred command shim')
   end
-  -- GitGutter's `on=` must list every command the config/which-key invoke,
-  -- otherwise the shim is never created (regression: \h threw E492).
-  for _, command in ipairs({
-    'GitGutter', 'GitGutterFold', 'GitGutterPreviewHunk', 'GitGutterNextHunk',
-    'GitGutterPrevHunk', 'GitGutterStageHunk', 'GitGutterUndoHunk',
-    'GitGutterSignsToggle', 'GitGutterLineHighlightsToggle',
-  }) do
-    assert(vim.fn.exists(':' .. command) == 2, command .. ' gitgutter shim')
+  -- GitGutter must be EAGER: lazy loading made the first `\h` press a no-op.
+  -- The shim loads the plugin and runs the command in one keypress, but
+  -- hunk#preview returns early while the buffer's repo path is still the async
+  -- placeholder, and only the plugin's own BufEnter autocmd fills that in.
+  -- Measured in a TUI (tmux 200x50, live config): with `on=` the first `\h`
+  -- left 1 window and the second opened the preview; eager, the first press
+  -- opens it. Cost measured at 0.86 ms self (median of 9 startuptime runs).
+  do
+    assert(vim.g.plugs['vim-gitgutter'] and vim.g.plugs['vim-gitgutter'].on == nil,
+      'vim-gitgutter must not be deferred: a lazy load makes the first \\h a no-op')
+    assert(vim.g.loaded_gitgutter == 1, 'vim-gitgutter must be loaded at startup')
+    for _, command in ipairs({
+      'GitGutter', 'GitGutterFold', 'GitGutterPreviewHunk', 'GitGutterNextHunk',
+      'GitGutterPrevHunk', 'GitGutterStageHunk', 'GitGutterUndoHunk',
+      'GitGutterSignsToggle', 'GitGutterLineHighlightsToggle',
+    }) do
+      assert(vim.fn.exists(':' .. command) == 2, command .. ' must exist at startup')
+    end
+    -- The behaviour probe lives at the end of the file: pressing a hunk command
+    -- loads vim-repeat's autoload, which installs global `.`/`u` maps, and the
+    -- bare-map guard above must see the startup state, not post-interaction state.
   end
-  for _, name in ipairs({ 'goyo.vim', 'undotree', 'vim-maximizer', 'tcomment_vim', 'tabular', 'vim-autoformat', 'vim-gitgutter', 'copilot.vim', 'suda.vim' }) do
+  -- table-mode must be EAGER too. Lazy loading it left `E31: No such mapping`
+  -- in v:errmsg after :TableModeToggle: vim-plug's shim replays BufRead when it
+  -- loads a plugin that ships ftplugin/, and that replay executes Neovim
+  -- runtime's markdown b:undo_ftplugin, whose `sil! exe "nunmap <buffer> ]]"`
+  -- does not suppress E31 (only a literal `sil! nunmap` does). table-mode is the
+  -- only deferred plugin with an ftplugin/ dir, so making it eager removes the
+  -- replay path entirely. Verified with -V9 in the live config.
+  do
+    assert(vim.g.plugs['vim-table-mode'] and vim.g.plugs['vim-table-mode'].on == nil,
+      'vim-table-mode must not be deferred: the shim replay leaves E31 in v:errmsg')
+    assert(vim.g.loaded_table_mode == 1, 'vim-table-mode must be loaded at startup')
+    -- The behaviour probe (errmsg left clean after a toggle) lives at the end of
+    -- the file, after the bare-map guard has inspected the startup map set.
+  end
+  for _, name in ipairs({ 'goyo.vim', 'undotree', 'vim-maximizer', 'tcomment_vim', 'tabular', 'vim-autoformat', 'copilot.vim', 'suda.vim' }) do
     assert(vim.g.plugs[name] and vim.g.plugs[name].on ~= nil, name .. ' should be deferred')
   end
   -- vim-eunuch must stay eager: its plugin file installs the insert <CR>
@@ -1058,6 +1087,88 @@ local function assertions()
         ' -- add to expected_lazy with the reason if that plugin is intentionally lazy')
   end
 
+  -- (4) Behaviour probes that must run AFTER the startup-state guards above.
+  -- Hunk commands load vim-repeat's autoload, which installs global `.`/`u`
+  -- maps, so doing this earlier would make the bare-map guard report them as
+  -- unexpected.
+  do
+    -- One GitGutterPreviewHunk call on a modified line must open the floating
+    -- preview with the added line. With vim-gitgutter deferred this needed two
+    -- presses (the shim loads the plugin, then hunk#preview bails out because the
+    -- buffer's repo path is still the async placeholder); fixed by loading the
+    -- plugin eagerly in e474be7. One call is the contract.
+    local repo = vim.fn.tempname()
+    vim.fn.mkdir(repo, 'p')
+    vim.fn.writefile({ 'line one', 'line two' }, repo .. '/a.txt')
+    vim.fn.system({ 'git', '-C', repo, 'init', '-q' })
+    vim.fn.system({ 'git', '-C', repo, 'add', 'a.txt' })
+    vim.fn.system({ 'git', '-C', repo, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'x' })
+    local cwd = vim.fn.getcwd()
+    local wins_before = #vim.api.nvim_list_wins()
+    vim.cmd('cd ' .. vim.fn.fnameescape(repo))
+    vim.cmd('silent! edit ' .. vim.fn.fnameescape(repo .. '/a.txt'))
+    vim.api.nvim_buf_set_lines(0, -1, -1, false, { 'line three' })
+    vim.cmd('silent write')
+    vim.api.nvim_win_set_cursor(0, { 3, 0 })
+    -- A headless run has no event loop between "commands", so the plugin's own
+    -- asynchronous repo-path probe never completes; `vim.wait` would let
+    -- coc/Copilot timers start a language server and print noise into stdout.
+    -- Resolve the path the way the plugin's BufEnter handler would, synchronously,
+    -- then assert that ONE hunk command is enough from there on. (The timing half
+    -- of the defect — first press before the path resolves — is TUI-only; the
+    -- eagerness assertions above are what make it impossible.)
+    vim.cmd('let g:gitgutter_async = 0')
+    vim.fn['gitgutter#utility#set_repo_path'](vim.fn.bufnr(''), function() end)
+    -- One synchronous compute, exactly what the plugin would have done on idle.
+    vim.fn['gitgutter#process_buffer'](vim.fn.bufnr(''), 1)
+    vim.cmd('let g:gitgutter_async = 1')
+    assert(vim.b.gitgutter and vim.b.gitgutter.hunks and #vim.b.gitgutter.hunks > 0,
+      'the fixture must produce a hunk (gitgutter=' .. vim.inspect(vim.b.gitgutter) .. ')')
+    vim.v.errmsg = ''
+    local ok_preview = pcall(vim.cmd, 'GitGutterPreviewHunk')
+    local preview_errmsg = vim.v.errmsg
+    local preview
+    for _, w in ipairs(vim.api.nvim_list_wins()) do
+      if vim.api.nvim_win_get_config(w).relative ~= '' then
+        preview = vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(w), 0, -1, false)
+      end
+    end
+    assert(ok_preview and preview_errmsg == '',
+      'one GitGutterPreviewHunk call must not raise (errmsg: ' .. preview_errmsg .. ')')
+    assert(#vim.api.nvim_list_wins() == wins_before + 1,
+      'one GitGutterPreviewHunk call must open one floating preview window (windows '
+        .. wins_before .. ' -> ' .. #vim.api.nvim_list_wins() .. ')')
+    assert(preview and table.concat(preview, '\n'):find('+line three', 1, true) ~= nil,
+      'the preview must show the added hunk line (got ' .. vim.inspect(preview) .. ')')
+    vim.cmd('silent! pclose')
+    vim.cmd('silent! bwipeout! ' .. vim.fn.bufnr(repo .. '/a.txt'))
+    vim.cmd('cd ' .. vim.fn.fnameescape(cwd))
+    vim.fn.delete(repo, 'rf')
+  end
+  do
+    -- :TableModeToggle must leave v:errmsg clean, on and off. Deferring the
+    -- plugin made vim-plug replay BufRead on load, which runs Neovim's own
+    -- markdown b:undo_ftplugin and leaves E31 behind (fixed in e474be7).
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { '| a | b |' })
+    vim.api.nvim_set_current_buf(buf)
+    vim.bo[buf].filetype = 'markdown'
+    vim.api.nvim_exec_autocmds('FileType', { buffer = buf })
+    -- table-mode echoes "Table Mode Enabled/Disabled"; a test run must not.
+    local verbose = vim.g.table_mode_verbose
+    vim.g.table_mode_verbose = 0
+    vim.v.errmsg = ''
+    local ok_toggle = pcall(vim.cmd, 'TableModeToggle')
+    assert(ok_toggle and vim.b.table_mode_active == 1,
+      ':TableModeToggle must enable table mode (active=' .. tostring(vim.b.table_mode_active) .. ')')
+    assert(vim.v.errmsg == '', ':TableModeToggle must leave v:errmsg empty, got: ' .. vim.v.errmsg)
+    vim.v.errmsg = ''
+    pcall(vim.cmd, 'TableModeToggle')
+    assert(vim.b.table_mode_active == 0, ':TableModeToggle must toggle back off')
+    assert(vim.v.errmsg == '', ':TableModeToggle off must leave v:errmsg empty, got: ' .. vim.v.errmsg)
+    vim.g.table_mode_verbose = verbose
+    vim.cmd('silent! bwipeout! ' .. buf)
+  end
   -- Copilot is lazy: the mapping must not reference a missing autoload function.
   do
     local m = vim.fn.maparg('<M-CR>', 'i', false, true)
