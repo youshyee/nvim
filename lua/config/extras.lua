@@ -63,7 +63,13 @@ g.startify_custom_header = {
 g.startify_session_dir = session_dir
 g.startify_lists = {
   { type = 'files', header = { '   Files' } },
-  { type = 'dir', header = { '   Current Directory ' .. vim.fn.getcwd() } },
+  -- `dir` is not a directory scan: s:show_dir() -> s:display_by_path() ->
+  -- s:filter_oldfiles() keeps only the MRU entries (v:oldfiles) under cwd, capped
+  -- by g:startify_files_number. The header therefore must not claim "current
+  -- directory contents", and it must not interpolate getcwd() either: it is
+  -- evaluated once at config-load time, while startify renders with a getcwd()
+  -- that vim-rooter changes on every buffer switch (stale-label bug).
+  { type = 'dir', header = { '   Recent in this directory' } },
   { type = 'sessions', header = { '   Sessions' } },
   { type = 'bookmarks', header = { '   Bookmarks' } },
 }
