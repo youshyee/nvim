@@ -78,11 +78,17 @@ and `:PlugClean` behave normally.
   (buffers), `<Space>s` (search), `<Space>w` (windows), `<Space>j` (CoC/LSP),
   and `<Space>g` (Git).
 - In Insert mode, `<Tab>` advances CoC completion; `<S-Tab>` goes back;
-  `<C-Space>` requests completion; `<CR>` confirms it. Copilot is disabled by
-  default; it now stays unloaded until you run `:Copilot setup` (or any
-  `:Copilot` command), so no agent is spawned at startup.
+  `<C-Space>` requests completion; `<CR>` confirms it. `<C-j>`/`<C-k>` step
+  forward/backward through the same completion list (plain recursive aliases of
+  `<C-n>`/`<C-p>`), so they keep working with or without CoC's popup; inside an
+  active UltiSnips snippet the buffer-local jump maps take over instead.
+  Copilot is disabled by default; it now stays unloaded until you run
+  `:Copilot setup` (or any `:Copilot` command), so no agent is spawned at startup.
 - `<C-h>/<C-j>/<C-k>/<C-l>` navigate windows in Normal mode. In a terminal,
   the same keys leave terminal mode and navigate.
+- `<Bar>` (`|`) joins the current line with the next one without a space
+  (`:join!`) in Normal, Operator-pending, Visual and Select mode, matching the
+  Vimscript config on `master`.
 - `:RunFile` or `<Space>a` then `r` compiles/runs supported filetypes.
   Use `:verbose imap <Tab>` when completion behavior is surprising.
 - `\gb` runs `:Git blame` (fugitive); `<Space>g` then `b` does the same.

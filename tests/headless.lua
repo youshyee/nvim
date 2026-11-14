@@ -37,7 +37,25 @@ local function assertions()
   assert(rhs('n', 'K') == nil and rhs('n', 'J') == nil)
   assert(rhs('n', 'S') == nil and rhs('n', '<C-r>') == nil)
   assert(rhs('n', '<C-s>') ~= '' and rhs('n', '<C-q>') ~= '')
-  assert(rhs('i', '<C-j>') == nil and rhs('i', '<C-k>') == nil, 'UltiSnips owns snippet jump keys')
+  -- master:init.vim mapped Insert-mode <C-j> -> <C-n> and <C-k> -> <C-p>. The Lua
+  -- migration dropped both; restored as a recursive alias so coc's global <C-n>/<C-p>
+  -- popup handlers still run (a noremap would bypass them, verified by measurement).
+  assert(rhs('i', '<C-j>') == '<C-n>' and rhs('i', '<C-k>') == '<C-p>',
+    'insert <C-j>/<C-k> completion navigation (got ' .. tostring(rhs('i', '<C-j>')) ..
+      ' / ' .. tostring(rhs('i', '<C-k>')) .. ')')
+  assert(vim.fn.maparg('<C-j>', 'i', false, true).noremap == 0, '<C-j> must be recursive (remap)')
+  assert(vim.fn.maparg('<C-k>', 'i', false, true).noremap == 0, '<C-k> must be recursive (remap)')
+  assert(vim.fn.maparg('<C-j>', 'i', false, true).desc == 'Next completion item')
+  assert(vim.fn.maparg('<C-k>', 'i', false, true).desc == 'Previous completion item')
+  -- Buffer-local maps still take precedence: a buffer-local <C-j> hides the global one
+  -- (this is exactly how UltiSnips installs <buffer><nowait> snippet-jump maps).
+  vim.api.nvim_buf_set_keymap(0, 'i', '<C-j>', '<C-R>=1<CR>', { noremap = true, silent = true })
+  do
+    local bj = vim.fn.maparg('<C-j>', 'i', false, true)
+    assert(bj.buffer == 1 and bj.rhs == '<C-R>=1<CR>', 'buffer-local <C-j> must win over the global alias')
+    vim.api.nvim_buf_del_keymap(0, 'i', '<C-j>')
+  end
+  assert(vim.fn.maparg('<C-j>', 'i', false, true).buffer == 0, 'global <C-j> returns after the local map is deleted')
   assert(rhs('t', '<C-h>') ~= '' and rhs('t', '<C-l>') ~= '')
   -- Window navigation (regression: the old ipairs loop over a string-keyed table
   -- iterated zero times, leaving Normal-mode <C-h/j/k/l> unmapped).
@@ -246,8 +264,10 @@ local function assertions()
   assert(vim.fn.maparg('<', 'x', false, true).desc == 'Unindent and keep selection')
   assert(vim.fn.maparg('>', 'x', false, true).desc == 'Indent and keep selection')
 
-  -- `<Bar>` join exists in normal/operator-pending (lost in the Lua migration).
-  for _, mode in ipairs({ 'n', 'o', 'x' }) do
+  -- `<Bar>` join exists wherever master's `noremap <bar>` covered. `v` is the
+  -- visual+select kind; spelling out x and s separately does not reproduce Select
+  -- mode (measured in a TUI: `s`-only inserts the rhs and drops to Insert).
+  for _, mode in ipairs({ 'n', 'o', 'v', 'x', 's' }) do
     local bar = vim.fn.maparg('<Bar>', mode, false, true).rhs
     assert(bar and bar:match('join!') ~= nil, '<Bar> join mapping in mode ' .. mode)
   end

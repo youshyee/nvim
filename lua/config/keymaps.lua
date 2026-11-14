@@ -12,8 +12,12 @@ cmd('n', '<C-s>', 'write', { silent = true, desc = 'Write buffer' })
 cmd('n', '<C-q>', 'q', { silent = true, desc = 'Quit window' })
 map('x', '<', '<gv', { desc = 'Unindent and keep selection' })
 map('x', '>', '>gv', { desc = 'Indent and keep selection' })
-map({ 'n', 'o' }, '<Bar>', ':join!<CR>', { desc = 'Join lines' })
-map('x', '<Bar>', ':join!<CR>', { desc = 'Join selected lines' })
+-- master's `noremap <bar> :join!<CR>` covers Normal, Visual, Select and
+-- Operator-pending. `v` is visual+select in nvim; spelling out `x` and `s`
+-- separately does NOT reproduce Select mode (measured: an `s`-only map inserts the
+-- rhs literally into the selection and drops to Insert, while a `v` map executes it
+-- like master does).
+map({ 'n', 'o', 'v' }, '<Bar>', ':join!<CR>', { desc = 'Join lines' })
 
 map('x', 'K', ":move '<-2<CR>gv-gv", { desc = 'Move selection up' })
 map('x', 'J', ":move '>+1<CR>gv-gv", { desc = 'Move selection down' })
@@ -25,6 +29,19 @@ for _, direction in ipairs({ 'h', 'j', 'k', 'l' }) do
   map('t', '<C-' .. direction .. '>', '<C-\\><C-n><C-w>' .. direction, { desc = 'Go to ' .. direction .. ' window' })
 end
 map('t', '<C-n>', '<C-\\><C-n>', { desc = 'Leave terminal mode' })
+
+-- master:init.vim had `inoremap <expr> <c-j> "\<C-n>"` / `<c-k> "\<C-p>"`; the Lua
+-- migration dropped them, so Insert-mode completion navigation only worked when a
+-- plugin happened to install a map. A literal key needs no `expr`.
+--
+-- These must be *recursive* (remap), not noremap: coc's popup handlers are global
+-- expr maps (`inoremap <silent><expr> <C-n> coc#pum#visible() ? coc#pum#next(1) : "\<C-n>"`),
+-- so a non-recursive rhs would skip them and fall back to builtin keyword completion,
+-- leaving coc's popup unmovable. Measured: with such a global <C-n> handler, remap
+-- reaches it and noremap does not. UltiSnips' `<buffer><nowait>` snippet-jump maps still
+-- win while a snippet is active, because a buffer-local map outranks a global one.
+map('i', '<C-j>', '<C-n>', { remap = true, desc = 'Next completion item' })
+map('i', '<C-k>', '<C-p>', { remap = true, desc = 'Previous completion item' })
 
 map({ 'n', 'x' }, '`', '~', { desc = 'Toggle case' })
 -- Placeholder helpers (unchanged from the original config): `zz` jumps to the
