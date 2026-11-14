@@ -440,10 +440,22 @@ local function assertions()
       ['W'] = true, ['Y'] = true, ['`'] = true, ['j'] = true, ['k'] = true,
       ['n'] = true, ['s'] = true, ['|'] = true,
     }
+    -- Single control keys shadow stock motions just as a printable does
+    -- (<C-f> page-forward, <C-d> scroll, <C-o>/<C-i> jumps). Whitelist the
+    -- ones this config maps on purpose.
+    local expected_ctrl = {
+      ['<C-A>'] = true, ['<C-C>'] = true, ['<C-H>'] = true, ['<C-J>'] = true,
+      ['<C-K>'] = true, ['<C-L>'] = true, ['<C-N>'] = true, ['<C-Q>'] = true,
+      ['<C-R>'] = true, ['<C-S>'] = true, ['<C-X>'] = true,
+    }
     local unexpected = {}
     for _, m in ipairs(vim.api.nvim_get_keymap('n')) do
       local lhs = m.lhs
-      if #lhs == 1 and not lhs:find('<', 1, true) and not expected[lhs] then
+      local bare_printable = #lhs == 1 and not lhs:find('<', 1, true)
+      local single_ctrl = lhs:find('^<C%-.>$') ~= nil
+      if bare_printable and not expected[lhs] then
+        unexpected[#unexpected + 1] = lhs .. '=' .. (m.rhs or '')
+      elseif single_ctrl and not expected_ctrl[lhs] then
         unexpected[#unexpected + 1] = lhs .. '=' .. (m.rhs or '')
       end
     end
