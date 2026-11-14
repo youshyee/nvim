@@ -16,14 +16,17 @@ After installing Neovim:
 3. Install `ripgrep`, `ranger`, and `fzf` for file/search commands.
 4. Install `ctags` (universal-ctags) so `<Space>s T` (`:Tags`) and `<Space>s s`
    (`:BTags`) can build a tag list; without it both open an empty picker.
-5. Install `xclip` for Linux/Xorg clipboard support.
+5. Install `xclip` for Linux/Xorg clipboard support. With `clipboard=unnamedplus`
+   and no X display, any register write (including the delete in the `,.` mapping)
+   echoes `clipboard: No provider`; that is truthful environment reporting, not a
+   config error.
 6. A Nerd Font is optional but recommended for icons.
 
 Removed plugins: `asyncrun.vim` + `asynctasks.vim` (their `:AsyncRun` bridge
 raised `E519: Option not supported: noshellslash` on Neovim 0.12/Linux),
-`vim-illuminate` (called the deprecated `vim.region` API on every highlight pass
-and was the largest per-keystroke cost) and seven inert `plugged/` directories
-that were never declared.
+`vim-illuminate` (called the deprecated `vim.region` API on every highlight pass,
+and the providers configured here could not work under CoC) and seven inert
+`plugged/` directories that were never declared.
 
 The generated `_machine_specific.lua` file is the place for machine-dependent
 settings such as the Python 3 provider and Markdown browser. Do not hard-code
@@ -34,18 +37,18 @@ smoke tests.
 
 ## Startup
 
-Measured on this machine (NVIM v0.12.6, headless) after removing asyncrun,
-asynctasks and vim-illuminate: `nvim --headless -u init.lua +qa` takes
-**65–76 ms** of internal `--startuptime` time (observed in the final runs: 66.680,
-68.189, 72.915 ms; 7 interleaved pairs ranged 64.98–73.83 ms) and ≈0.074–0.076 s
-of shell wall clock; opening a real `.py` file adds ≈10 ms. For scale, `-u NONE`
-alone costs ≈3–4 ms internal and 0.012 s wall.
+Measured on this machine (NVIM v0.12.6): `nvim --headless -u init.lua +qa` takes
+**65.458–76.576 ms** of internal `--startuptime` time across 5 runs (median
+72.416 ms). Opening a real `.py` file adds ≈5–10 ms of wall clock. For scale,
+`-u NONE` alone costs ≈3–4 ms internal and ≈0.012 s wall.
 
-Removing those three plugins lowered the median internal total from 70.84 ms to
-67.03 ms across 7 interleaved old/new pairs (a 3.8 ms delta) — below this box's
-±10 ms noise, so treat it as "no measurable startup change"; the reasons for the
-removal are correctness (E519 on Neovim 0.12/Linux, the deprecated `vim.region`
-call), not startup time.
+Removing asyncrun, asynctasks and vim-illuminate produced **no measurable speedup**.
+Interleaved TUI runs the same 5000-line Python buffer, 5 rounds each: startup median
+72.416 ms vs 71.477 ms before (+0.9 ms), `redraw!` 6.42 vs 6.52 ms, synthetic
+CursorHold 6.4194 vs 6.4847 ms, and 100×`j`+redraw 60.62 vs 53.81 ms with overlapping
+ranges. All of it sits inside this box's ±10 ms run-to-run noise. The removals are
+justified by correctness (`E519` on Neovim 0.12/Linux, the deprecated `vim.region`
+call) and by dropping dead weight — not by speed.
 
 Two settings shape startup: `g:airline_theme = 'gruvbox'` is pinned in
 `lua/config/plugin_settings.lua`, and airline extensions are whitelisted there so

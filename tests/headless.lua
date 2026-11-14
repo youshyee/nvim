@@ -168,17 +168,19 @@ local function assertions()
     vim.fn.delete(tmp)
 
     -- No marker: the search raises E486, which aborts the mapping before `c4l`;
-    -- that is expected, and the buffer must stay intact.
+    -- that is expected, and the buffer must stay intact. Capture the message and
+    -- clear the list afterwards so a passing run does not look like a failure.
     vim.fn.writefile({ 'one', 'two', 'three', 'five' }, tmp)
     vim.cmd('silent! edit! ' .. vim.fn.fnameescape(tmp))
     vim.api.nvim_win_set_cursor(0, { 1, 1 })
     local before = vim.api.nvim_buf_get_lines(0, 0, -1, false)
     vim.cmd('silent! messages clear')
     vim.api.nvim_feedkeys(feed, 'tx', false)
+    local captured = vim.fn.execute('messages')
+    vim.cmd('silent! messages clear')
     assert(vim.deep_equal(before, vim.api.nvim_buf_get_lines(0, 0, -1, false)),
       ',. without a marker must not modify the buffer')
-    assert(vim.fn.execute('messages'):find('E486', 1, true) ~= nil, 'a missing marker must raise E486')
-    vim.cmd('silent! messages clear')
+    assert(captured:find('E486', 1, true) ~= nil, 'a missing marker must raise E486')
     vim.fn.delete(tmp)
   end
   do
@@ -333,5 +335,10 @@ if not ok then
   io.stderr:write('Lua configuration smoke tests FAILED\n' .. tostring(err) .. '\n')
   vim.cmd('cquit 1')
 else
+  -- Deliberate error-path tests must not leave residue in :messages. (The one
+  -- E486 echo on stderr happens at raise time and cannot be cleared afterwards
+  -- without `:silent!`, which would let the rest of the mapping corrupt the buffer.)
+  vim.cmd('silent! messages clear')
+  assert(vim.fn.execute('messages') == '', 'a passing run must leave :messages empty')
   print('Lua configuration smoke tests passed')
 end
