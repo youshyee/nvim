@@ -52,13 +52,10 @@
 	"list.previewHighlightGroup": "Statement",
 	"list.nextKeymap": "<C-j>",
 	"list.previousKeymap": "<C-k>",
-	"coc.preferences.formatOnSaveFiletypes": [
-		"javascript",
-		"typescript",
-		"html",
-		"css",
-		"json",
-	],
+	// No formatter binary exists on this machine (verified: prettier, eslint,
+	// tsc all missing), so formatting on save was a guaranteed failure for these
+	// filetypes. Nothing is lost by dropping them; add back if a binary appears.
+	"coc.preferences.formatOnSaveFiletypes": [],
 		// "python"
 	"yaml.format.enable": true,
 	"signature.target": "float",
@@ -108,21 +105,6 @@
 		"~/.config/nvim/UltiSnips",
 		"~/.config/nvim/plugged/vim-snippets/UltiSnips"
 	],
-	// lsp
-	"diagnostic-languageserver.filetypes": {
-		"vim": "vint",
-		"email": "languagetool",
-		"markdown": ["write-good", "markdownlint"],
-		"sh": "shellcheck",
-		"elixir": ["mix_credo", "mix_credo_compile"],
-		"eelixir": ["mix_credo", "mix_credo_compile"],
-		"php": ["phpstan", "psalm"]
-	},
-	"diagnostic-languageserver.formatFiletypes": {
-		"elixir": "mix_format",
-		"eelixir": "mix_format"
-	},
-
 	"languageserver": {
 		"bash": {
 			"command": "bash-language-server",
