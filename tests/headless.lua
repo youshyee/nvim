@@ -11,6 +11,27 @@ local function assertions()
   assert(o.number and o.relativenumber and o.termguicolors and o.hidden)
   assert(not o.autochdir and o.signcolumn == 'yes')
   assert(o.list and o.wrap and o.splitbelow and o.splitright and o.cursorline)
+  -- 'cursorline' is dropped above 2000 lines (it costs ~25 %/key there) and
+  -- restored for ordinary buffers: it is window-local, so a window that once
+  -- showed a huge file must not keep the small-buffer setting off.
+  do
+    local big, small = vim.fn.tempname() .. '_big.txt', vim.fn.tempname() .. '_small.txt'
+    local lines = {}
+    for i = 1, 2501 do lines[i] = 'line ' .. i end
+    vim.fn.writefile(lines, big)
+    vim.fn.writefile({ 'a', 'b', 'c' }, small)
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(big))
+    assert(vim.fn.line('$') > 2000, 'the large fixture must really be large')
+    assert(vim.wo.cursorline == false, 'cursorline must be off above 2000 lines')
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(small))
+    assert(vim.wo.cursorline == true, 'cursorline must come back for a normal buffer')
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(big))
+    assert(vim.wo.cursorline == false, 'and off again when the big buffer returns')
+    vim.cmd('silent! bwipeout! ' .. vim.fn.bufnr(big))
+    vim.cmd('silent! bwipeout! ' .. vim.fn.bufnr(small))
+    vim.fn.delete(big)
+    vim.fn.delete(small)
+  end
   assert(vim.opt_global.tabstop:get() == 2 and vim.opt_global.shiftwidth:get() == 2 and not vim.opt_global.expandtab:get())
   assert(o.foldmethod == 'indent' and o.foldlevel == 99 and (o.updatetime == 1 or o.updatetime == 200 or o.updatetime == 300))
   assert(o.confirm and o.autoread and o.jumpoptions == 'view' and o.undolevels == 10000)

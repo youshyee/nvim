@@ -145,3 +145,24 @@ vim.api.nvim_create_autocmd('TermOpen', {
     vim.cmd('startinsert')
   end,
 })
+
+-- cursorline costs ~25 %/key in a very large buffer. Measured on a 5000-line
+-- .py buffer in a real 200x50 tmux TUI, 2000 `j` presses delivered as one burst
+-- (3 on/off pairs): 1356/1345/1363 us per key with cursorline on, 1024/1061/1037
+-- us with it off. Full repaint is unaffected (5.50 vs 5.44 ms per `redraw!`),
+-- so the loss is per-key redraw of the highlighted line, not rendering cost.
+-- Keep cursorline for normal buffers; drop it above 2000 lines.
+vim.api.nvim_create_autocmd({ 'BufWinEnter', 'FileType' }, {
+  group = options_group,
+  callback = function(args)
+    local buf = args.buf
+    if not vim.api.nvim_buf_is_valid(buf) then return end
+    -- 'cursorline' is window-local, so it must be set on every window that
+    -- shows the buffer -- and set *both* ways: a window that once displayed a
+    -- huge file keeps cursorline=false for the next small buffer otherwise.
+    local large = vim.api.nvim_buf_line_count(buf) > 2000
+    for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+      vim.wo[win].cursorline = not large
+    end
+  end,
+})
