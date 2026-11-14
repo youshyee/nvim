@@ -21,7 +21,7 @@ local function assertions()
   assert(fo.t and fo.c and fo.q and fo.j and not fo.r and not fo.o)
   assert(vim.g.mapleader == ' ' and vim.g.maplocalleader == '\\')
   assert(type(vim.g.mkdp_browser) == 'string' and vim.g.mkdp_browser ~= '')
-  assert(#vim.tbl_keys(vim.g.plugs) == 58)
+  assert(#vim.tbl_keys(vim.g.plugs) == 55)
   for _, name in ipairs({ 'fzf', 'coc.nvim', 'vimspector', 'markdown-preview.nvim', 'vim-visual-multi' }) do
     assert(vim.g.plugs[name] and vim.fn.isdirectory(vim.g.plugs[name].dir) == 1, name .. ' plugin missing')
   end
@@ -30,7 +30,8 @@ local function assertions()
   assert(vim.g.plugs['coc.nvim'].branch == 'release' and vim.g.plugs['vim-visual-multi'].branch == 'master')
   assert(vim.fn.exists(':Files') == 2 and vim.fn.exists(':Rg') == 2 and vim.fn.exists(':RG') == 2)
   assert(vim.fn.exists(':GGrep') == 2 and vim.fn.exists(':Format') == 2 and vim.fn.exists(':Fold') == 2)
-  assert(vim.fn.exists(':OR') == 2 and vim.fn.exists(':AsyncTaskFzf') == 2 and vim.fn.exists(':RunFile') == 2 and vim.fn.exists(':ConfigHealth') == 2)
+  assert(vim.fn.exists(':OR') == 2 and vim.fn.exists(':RunFile') == 2 and vim.fn.exists(':ConfigHealth') == 2)
+  assert(vim.fn.exists(':AsyncTaskFzf') == 0 and vim.fn.exists(':AsyncRun') == 0 and vim.fn.exists(':AsyncTask') == 0, 'asyncrun/asynctasks commands must be gone')
   assert(rhs('n', ';') == nil)
   assert(rhs('n', 'j') == 'gj' and rhs('n', 'k') == 'gk')
   assert(rhs('n', 'K') == nil and rhs('n', 'J') == nil)
@@ -70,7 +71,7 @@ local function assertions()
   }) do
     assert(vim.fn.exists(':' .. command) == 2, command .. ' gitgutter shim')
   end
-  for _, name in ipairs({ 'goyo.vim', 'undotree', 'vim-maximizer', 'tcomment_vim', 'tabular', 'vim-autoformat', 'vim-gitgutter', 'copilot.vim', 'suda.vim', 'vim-eunuch', 'asynctasks.vim' }) do
+  for _, name in ipairs({ 'goyo.vim', 'undotree', 'vim-maximizer', 'tcomment_vim', 'tabular', 'vim-autoformat', 'vim-gitgutter', 'copilot.vim', 'suda.vim', 'vim-eunuch' }) do
     assert(vim.g.plugs[name] and vim.g.plugs[name].on ~= nil, name .. ' should be deferred')
   end
   assert(vim.g.plugs['vim-bbye'] == nil and vim.g.plugs['terminus'] == nil and vim.g.plugs['vim-textobj-user'] == nil)
@@ -259,18 +260,10 @@ local function assertions()
     vim.fn.delete(tmp)
   end
 
-  -- illuminate must fall back to the regex provider: coc is not a vim.lsp client,
-  -- so an lsp-only provider list never highlights anything here.
-  local illuminate_cfg = require('illuminate.config').get_raw()
-  assert(vim.tbl_contains(illuminate_cfg.providers, 'regex'), 'illuminate providers must include regex')
-  assert(vim.tbl_contains(illuminate_cfg.providers, 'lsp'), 'illuminate keeps the lsp provider first')
-  assert(illuminate_cfg.delay == 300 and illuminate_cfg.min_count_to_highlight == 2 and illuminate_cfg.large_file_cutoff == 2000)
-  -- The groups illuminate actually paints must exist (regression: the config
-  -- created a dead lowercase `illuminatedWord` group instead).
-  for _, group in ipairs({ 'IlluminatedWordText', 'IlluminatedWordRead', 'IlluminatedWordWrite' }) do
-    local hl = vim.api.nvim_get_hl(0, { name = group, link = false })
-    assert(next(hl) ~= nil and hl.undercurl == true, group .. ' must be defined with undercurl')
-  end
+  -- The removed plugins must leave no trace: no illuminate module, no groups.
+  assert(pcall(require, 'illuminate') == false, 'vim-illuminate must not be installed')
+  assert(vim.api.nvim_get_hl(0, { name = 'IlluminatedWordText', link = false }).undercurl == nil,
+    'illuminate highlight groups must be gone')
 
   -- which-key leaves must point at things that exist: gitgutter is deferred, so
   -- its <Plug> maps do not exist at startup and the leaves use the command shims.

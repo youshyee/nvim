@@ -82,32 +82,6 @@ g.startify_enable_special = 0
 -- The plugin checks exists('*StartifyEntryFormat'), so a VimL function is required.
 vim.cmd([[
 function! StartifyEntryFormat()
-  return 'WebDevIconsGetFileTypeSymbol(absolute_path) ." ". entry_path'
+    return 'WebDevIconsGetFileTypeSymbol(absolute_path) ." ". entry_path'
 endfunction
 ]])
-
--- AsyncTasks picker from the original script-local implementation.
-local function async_task_fzf()
-  -- asynctasks.vim is deferred (`on = 'AsyncTask'`), so its autoload function
-  -- is missing until the plugin is loaded; load it explicitly before calling.
-  if vim.fn.exists('*asynctasks#source') == 0 then
-    pcall(vim.fn['plug#load'], 'asynctasks.vim')
-  end
-  if vim.fn.exists('*asynctasks#source') == 0 then
-    vim.notify('AsyncTask picker needs asynctasks.vim; run :PlugInstall', vim.log.levels.WARN)
-    return
-  end
-  local rows = vim.fn['asynctasks#source'](vim.o.columns * 48 / 100)
-  local source = {}
-  for _, row in ipairs(rows) do source[#source + 1] = row[1] .. '  ' .. row[2] .. '  : ' .. row[3] end
-  local function sink(what)
-    local name = what:match('^%s*(.-)%s*<')
-    if name and name ~= '' then vim.cmd('AsyncTask ' .. vim.fn.fnameescape(name)) end
-  end
-  local opts = { source = source, sink = sink, options = '+m --nth 1 --inline-info --tac' }
-  for key, value in pairs(g.fzf_layout) do
-    opts[key] = value
-  end
-  vim.fn['fzf#run'](opts)
-end
-vim.api.nvim_create_user_command('AsyncTaskFzf', async_task_fzf, {})

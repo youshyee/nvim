@@ -16,18 +16,12 @@ After installing Neovim:
 3. Install `ripgrep`, `ranger`, and `fzf` for file/search commands.
 4. Install `xclip` for Linux/Xorg clipboard support.
 5. A Nerd Font is optional but recommended for icons.
-6. **Known issue:** `:AsyncRun` is broken on Neovim 0.12/Linux. `asyncrun.vim`
-   runs `set noshellslash` guarded only by `&shellslash`, but Neovim exposes
-   `'shellslash'` on every platform while refusing to *set* it outside
-   MS-Windows, so each run emits `E519: Option not supported: noshellslash`.
-   The job itself still starts and fills the quickfix list; the defect is
-   upstream (fixed after the vendored commit by guarding on Windows). It
-   affects `<Space>g p/o/P` (`:AsyncRun git push` / `gmp` / `git pull`) and
-   `<Space>a d` (`:AsyncRun debugcpfile`). Not patched locally — update
-   `asyncrun.vim` with `:PlugUpdate`. Verified: `&shellslash` is `true`,
-   `exists('+shellslash')`/`has('shellslash')` are `0`, `vim.o.shellslash = false`
-   raises E519, and `:silent! AsyncRun echo hi` suppresses the message only
-   because `silent!` swallows it.
+
+Removed plugins: `asyncrun.vim` + `asynctasks.vim` (their `:AsyncRun` bridge
+raised `E519: Option not supported: noshellslash` on Neovim 0.12/Linux),
+`vim-illuminate` (called the deprecated `vim.region` API on every highlight pass
+and was the largest per-keystroke cost) and seven inert `plugged/` directories
+that were never declared.
 
 The generated `_machine_specific.lua` file is the place for machine-dependent
 settings such as the Python 3 provider and Markdown browser. Do not hard-code
@@ -38,13 +32,18 @@ smoke tests.
 
 ## Startup
 
-Measured on this machine (NVIM v0.12.6, headless): `nvim --headless -u init.lua
-+qa` takes **68–86 ms** of internal `--startuptime` time across runs (observed:
-68.234, 68.978, 69.916, 70.393, 75.003, 85.445 ms) and ≈0.078–0.099 s of shell
-wall clock; opening a real `.py` file adds ≈13–20 ms. For scale, `-u NONE` alone
-costs ≈3–4 ms internal and 0.012 s wall. Most of the remaining time is inside
-`config.plugins` (vim-plug dispatch), polyglot and the gruvbox colorscheme; no
-before/after speed-up figure is claimed here.
+Measured on this machine (NVIM v0.12.6, headless) after removing asyncrun,
+asynctasks and vim-illuminate: `nvim --headless -u init.lua +qa` takes
+**65–76 ms** of internal `--startuptime` time (observed in the final runs: 66.680,
+68.189, 72.915 ms; 7 interleaved pairs ranged 64.98–73.83 ms) and ≈0.074–0.076 s
+of shell wall clock; opening a real `.py` file adds ≈10 ms. For scale, `-u NONE`
+alone costs ≈3–4 ms internal and 0.012 s wall.
+
+Removing those three plugins lowered the median internal total from 70.84 ms to
+67.03 ms across 7 interleaved old/new pairs (a 3.8 ms delta) — below this box's
+±10 ms noise, so treat it as "no measurable startup change"; the reasons for the
+removal are correctness (E519 on Neovim 0.12/Linux, the deprecated `vim.region`
+call), not startup time.
 
 Two settings shape startup: `g:airline_theme = 'gruvbox'` is pinned in
 `lua/config/plugin_settings.lua`, and airline extensions are whitelisted there so
@@ -59,16 +58,6 @@ Plugins marked with vim-plug's `on=` are lazily loaded: the trigger command
 exists as a shim, and the first use of that command loads the plugin. This is a
 load gate only — the plugins are still declared and installed, so `:PlugUpdate`
 and `:PlugClean` behave normally.
-
-## Undeclared plugin directories
-
-`plugged/` contains 7 directories that are not declared in
-`lua/config/plugins.lua` and therefore are not in `runtimepath`:
-`codi.vim`, `nvim-colorizer.lua`, `vim-bufferline`, `vim-css-color`,
-`vim-instant-markdown`, `vim-signify`, `vim-xtabline`. They are inert. Delete
-them manually (`rm -rf plugged/<dir>`) if you want the space back — note that
-`:PlugClean` will keep them only while declarations still reference them, so
-run it after removing any declaration.
 
 ## First 15 minutes
 
@@ -86,17 +75,10 @@ run it after removing any declaration.
 - `:RunFile` or `<Space>a` then `r` compiles/runs supported filetypes.
   Use `:verbose imap <Tab>` when completion behavior is surprising.
 - `\gb` runs `:Git blame` (fugitive); `<Space>g` then `b` does the same.
-- `vim-illuminate` is configured through `require('illuminate').configure()` in
-  `lua/config/plugin_settings.lua`: providers `{ 'lsp', 'regex' }` (CoC is not a
-  `vim.lsp` client, so the regex provider is what actually highlights here),
-  300 ms delay, minimum 2 matches, and no highlighting above 2000 lines.
 - `zz` is stock center-cursor (it no longer inserts or jumps to a `<++>`
   placeholder). In Normal mode `,.` jumps to the next `<++>` marker, deletes it
   and leaves the cursor there; in Insert mode the `,.` abbreviation inserts a new
   marker.
-- `vim-illuminate` paints `IlluminatedWordText`/`Read`/`Write`, which this config
-  sets to `undercurl`; on Neovim 0.12 its regex provider also emits a harmless
-  `vim.region is deprecated` notice (upstream, not patched here).
 - Markdown preview is available after opening a Markdown buffer: `:MarkdownPreview`
   or `<Space>a` then `m`. Markdown trailing spaces are preserved for hard breaks;
   other filetypes have trailing whitespace trimmed on save.

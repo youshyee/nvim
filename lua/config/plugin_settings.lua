@@ -1,6 +1,5 @@
 -- Plugin globals and legacy-plugin integration.
 local g = vim.g
-local config_dir = vim.fn.stdpath('config')
 local home_dir = vim.fn.expand('~')
 local map = vim.keymap.set
 local cmd = function(mode, lhs, command, opts)
@@ -30,13 +29,6 @@ ok, value = pcall(vim.fn['airline#section#create'], {
   '%#__accent_bold#%3v%#__restore__#/%3{virtcol("$") - 1}',
 })
 if ok then g.airline_section_z = value end
-
-g.asyncrun_open = 6
-g.asynctasks_term_pos = 'bottom'
-local tasks_config = config_dir .. '/utils/tasks.ini'
-if vim.fn.filereadable(tasks_config) == 1 then
-  g.asynctasks_extra_config = { tasks_config }
-end
 
 g.bullets_enabled_file_types = { 'markdown', 'text', 'gitcommit', 'scratch' }
 g.bullets_mapping_leader = 'z'
@@ -189,33 +181,6 @@ cmd('n', '\\=', 'GitGutterNextHunk')
 g.goyo_width = 120
 g.goyo_linenr = 10
 g.goyo_height = '90%'
-
--- LSP-only highlighting never fires under CoC: coc manages its own clients and
--- does not register with vim.lsp, so `illuminate.providers.lsp.is_ready()` is
--- always false here. Keep lsp first (for real vim.lsp setups) and fall back to
--- the regex provider, which is the one that actually works with coc.
-local illuminate_ok, illuminate = pcall(require, 'illuminate')
-if illuminate_ok then
-  illuminate.configure({
-    delay = 300,
-    providers = { 'lsp', 'regex' },
-    min_count_to_highlight = 2,
-    large_file_cutoff = 2000,
-  })
-end
--- vim-illuminate paints IlluminatedWordText/Read/Write (theme supplies the
--- colour). :colorscheme clears every group defined before it, and gruvbox runs
--- after this file, so re-apply on ColorScheme as well.
-local function illuminate_highlights()
-  for _, group in ipairs({ 'IlluminatedWordText', 'IlluminatedWordRead', 'IlluminatedWordWrite' }) do
-    vim.api.nvim_set_hl(0, group, { undercurl = true })
-  end
-end
-illuminate_highlights()
-vim.api.nvim_create_autocmd('ColorScheme', {
-  group = vim.api.nvim_create_augroup('youshyee_illuminate', { clear = true }),
-  callback = illuminate_highlights,
-})
 
 g.mkdp_auto_start = 0
 g.mkdp_auto_close = 1
