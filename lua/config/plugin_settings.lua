@@ -283,8 +283,6 @@ g.vimtex_fold_enabled = 1
 g.vimtex_log_verbose = 0
 
 g.AutoPairsMapSpace = 0
--- Coc owns insert <CR>; auto-pairs must not wrap it.
-g.AutoPairsMapCR = 0
 g.loaded_perl_provider = 0
 g.loaded_ruby_provider = 0
 

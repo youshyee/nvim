@@ -66,7 +66,10 @@ local plugins = {
   { repo = 'Chiel92/vim-autoformat', opts = { on = { 'Autoformat', 'AutoformatLine' } } },
   { repo = 'junegunn/goyo.vim', opts = { on = 'Goyo' } },
   'MattesGroeger/vim-bookmarks',
-  { repo = 'tpope/vim-eunuch', opts = { on = { 'Delete', 'Move', 'Rename', 'Chmod', 'Unlink', 'Remove', 'Mkdir', 'Copy', 'Duplicate', 'SudoWrite', 'SudoEdit', 'Wall', 'W' } } },
+  -- vim-eunuch stays eager: its plugin file installs the insert-mode <CR>
+  -- wrapper (EunuchNewLine) that expands a "#!" shebang into the interpreter.
+  -- Deferring it to the :Delete trigger left insert <CR> without that wrapper.
+  'tpope/vim-eunuch',
   'liuchengxu/vim-which-key',
   'mhinz/vim-startify',
   'ryanoasis/vim-devicons',

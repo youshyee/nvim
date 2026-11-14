@@ -27,10 +27,11 @@ end
 map('t', '<C-n>', '<C-\\><C-n>', { desc = 'Leave terminal mode' })
 
 map({ 'n', 'x' }, '`', '~', { desc = 'Toggle case' })
--- Stock `zz` (center cursor) is deliberately left unmapped. The placeholder
--- jump lives on `,.` in Normal mode (original `zz` behaviour: find `<++>`,
--- delete it and insert there); the insert-mode abbreviation below inserts one.
-map('n', ',.', '/<++><CR>:nohlsearch<CR>c4l', { desc = 'Jump to next placeholder' })
+-- Placeholder helpers (unchanged from the original config): `zz` jumps to the
+-- next `<++>` marker and deletes it, `,.` in Normal mode inserts one, and the
+-- insert-mode abbreviation below does the same from Insert mode.
+map('n', 'zz', '<Esc>/<++><CR>:nohlsearch<CR>c4l', { desc = 'Insert placeholder' })
+map('n', ',.', '<Esc>a<++><Esc>', { desc = 'Insert placeholder' })
 vim.cmd('iabbrev ,. <++>')
 cmd('n', 'zx', 'nohlsearch', { desc = 'Clear search highlight' })
 

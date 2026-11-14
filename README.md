@@ -50,6 +50,12 @@ ranges. All of it sits inside this box's ±10 ms run-to-run noise. The removals 
 justified by correctness (`E519` on Neovim 0.12/Linux, the deprecated `vim.region`
 call) and by dropping dead weight — not by speed.
 
+Restoring Enter-key parity costs ~3 ms of startup: vim-eunuch is loaded eagerly
+because its plugin file installs the insert-mode `<CR>` wrapper that expands a
+`#!` shebang into the interpreter. Measured over 21 interleaved runs of
+`nvim --headless --startuptime -u init.lua -c 'qa!'`, eager costs +3 ms wall
+median (82 ms vs 79 ms) and +2.6 ms internal median (72.7 ms vs 70.1 ms).
+
 Two settings shape startup: `g:airline_theme = 'gruvbox'` is pinned in
 `lua/config/plugin_settings.lua`, and airline extensions are whitelisted there so
 only the ones in use are sourced. The pin does **not** remove the second theme
@@ -80,10 +86,10 @@ and `:PlugClean` behave normally.
 - `:RunFile` or `<Space>a` then `r` compiles/runs supported filetypes.
   Use `:verbose imap <Tab>` when completion behavior is surprising.
 - `\gb` runs `:Git blame` (fugitive); `<Space>g` then `b` does the same.
-- `zz` is stock center-cursor (it no longer inserts or jumps to a `<++>`
-  placeholder). In Normal mode `,.` jumps to the next `<++>` marker, deletes it
-  and leaves the cursor there; in Insert mode the `,.` abbreviation inserts a new
-  marker.
+- `zz` jumps to the next `<++>` placeholder, deletes it and leaves the cursor
+  there (so stock center-cursor is not available). In Normal mode `,.` inserts a
+  new `<++>` marker at the cursor; in Insert mode the `,.` abbreviation inserts
+  one.
 - Markdown preview is available after opening a Markdown buffer: `:MarkdownPreview`
   or `<Space>a` then `m`. Markdown trailing spaces are preserved for hard breaks;
   other filetypes have trailing whitespace trimmed on save.

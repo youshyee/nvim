@@ -54,7 +54,31 @@ local function assertions()
 
   -- Plugin settings that are measured to matter.
   assert(vim.g.airline_theme == 'gruvbox' and vim.g.rainbow_active == 1)
-  assert(vim.g.AutoPairsMapCR == 0 and vim.g.AutoPairsMapSpace == 0)
+  assert(vim.g.AutoPairsMapSpace == 0)
+  -- auto-pairs must keep owning insert-mode <CR> expansion, as at 7ccb6ef.
+  -- The audit's `g:AutoPairsMapCR = 0` is reverted: it changed Enter behaviour.
+  assert(vim.g.AutoPairsMapCR == 1 or vim.g.AutoPairsMapCR == nil,
+    'auto-pairs must own <CR> expansion (got ' .. tostring(vim.g.AutoPairsMapCR) .. ')')
+  do
+    -- Observable contract: with the cursor inside `()`, feeding <CR> expands the
+    -- pair into three lines and parks the cursor on the empty middle line.
+    local tmp = vim.fn.tempname() .. '.py'
+    vim.fn.writefile({ 'foo()' }, tmp)
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(tmp))
+    vim.bo.filetype = 'python'
+    vim.api.nvim_exec_autocmds('FileType', { buffer = 0 })
+    assert(vim.fn.maparg('<CR>', 'i', false, true).rhs:find('AutoPairsReturn', 1, true) ~= nil,
+      'insert <CR> must route through AutoPairsReturn')
+    vim.api.nvim_win_set_cursor(0, { 1, 4 })
+    vim.cmd('silent! messages clear')
+    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes('i<CR>', true, false, true), 'tx', false)
+    vim.cmd('silent! stopinsert')
+    local after = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+    assert(after[1] == 'foo(' and after[2] == '' and after[3] == ')',
+      'insert <CR> inside () must expand the pair: ' .. vim.inspect(after))
+    vim.cmd('silent! messages clear')
+    vim.fn.delete(tmp)
+  end
   local blame = rhs('n', '\\gb')
   assert(blame == ':Git blame<CR>' or blame == '<Cmd>Git blame<CR>', '\\gb should run :Git blame')
   assert(not blame:lower():match('gblame'), 'no mapping may reference :Gblame')
@@ -71,9 +95,20 @@ local function assertions()
   }) do
     assert(vim.fn.exists(':' .. command) == 2, command .. ' gitgutter shim')
   end
-  for _, name in ipairs({ 'goyo.vim', 'undotree', 'vim-maximizer', 'tcomment_vim', 'tabular', 'vim-autoformat', 'vim-gitgutter', 'copilot.vim', 'suda.vim', 'vim-eunuch' }) do
+  for _, name in ipairs({ 'goyo.vim', 'undotree', 'vim-maximizer', 'tcomment_vim', 'tabular', 'vim-autoformat', 'vim-gitgutter', 'copilot.vim', 'suda.vim' }) do
     assert(vim.g.plugs[name] and vim.g.plugs[name].on ~= nil, name .. ' should be deferred')
   end
+  -- vim-eunuch must stay eager: its plugin file installs the insert <CR>
+  -- wrapper that expands a "#!" shebang into the interpreter (7ccb6ef parity).
+  assert(vim.g.plugs['vim-eunuch'] and vim.g.plugs['vim-eunuch'].on == nil,
+    'vim-eunuch must not be deferred: it owns the insert <CR> shebang wrapper')
+  assert(vim.g.loaded_eunuch == 1, 'vim-eunuch must be loaded at startup')
+  local global_cr
+  for _, m in ipairs(vim.api.nvim_get_keymap('i')) do
+    if m.lhs == '<CR>' then global_cr = m.rhs end
+  end
+  assert(global_cr and global_cr:find('EunuchNewLine', 1, true) ~= nil,
+    'insert <CR> must run through EunuchNewLine: ' .. vim.inspect(global_cr))
   assert(vim.g.plugs['vim-bbye'] == nil and vim.g.plugs['terminus'] == nil and vim.g.plugs['vim-textobj-user'] == nil)
   assert(vim.fn.exists('*plug#load') == 1, 'vim-plug must expose plug#load for the lazy guards')
   assert(vim.fn.maparg('<C-g>p', 'n', false, true).callback ~= nil)
@@ -145,13 +180,16 @@ local function assertions()
   assert(visual_behavior('J', { '1', '2', '3', '4', '5' }) == '1\n2\n5\n3\n4', 'visual J moves block down')
   assert(visual_behavior('|', { '1', '2', '3', '4', '5' }) == '1\n2\n34\n5', 'visual | joins block')
 
-  -- `zz` must be stock center-cursor; the placeholder jump lives on `,.`.
-  assert(vim.fn.maparg('zz', 'n') == '', 'zz must not be mapped')
-  local placeholder_rhs = vim.fn.maparg(',.', 'n', false, true).rhs
-  assert(placeholder_rhs and placeholder_rhs:find('/<++>', 1, true) and placeholder_rhs:find('c4l', 1, true),
-    'normal ,. must jump to a <++> marker (got ' .. tostring(placeholder_rhs) .. ')')
+  -- The user's original placeholder contract (unchanged by the audit): `zz`
+  -- jumps to the next <++> marker, deletes it and leaves the cursor there;
+  -- `,.` in Normal mode inserts a marker at the cursor; in Insert mode the
+  -- `,.` abbreviation inserts one.
+  assert(rhs('n', 'zz') == '<Esc>/<++><CR>:nohlsearch<CR>c4l',
+    'zz must jump to the next <++> marker (got ' .. tostring(rhs('n', 'zz')) .. ')')
+  assert(rhs('n', ',.') == '<Esc>a<++><Esc>',
+    'normal ,. must insert a <++> marker (got ' .. tostring(rhs('n', ',.')) .. ')')
   do
-    -- Jump + delete: cursor moves to the marker and the 4 characters go away.
+    -- zz: the search finds the marker, `c4l` deletes it, cursor ends on it.
     local tmp = vim.fn.tempname() .. '.txt'
     vim.fn.writefile({ 'one', 'two', 'three <++> four', 'five' }, tmp)
     vim.cmd('silent! edit! ' .. vim.fn.fnameescape(tmp))
@@ -159,13 +197,14 @@ local function assertions()
     vim.cmd('silent! messages clear')
     -- Plain feedkeys (no silent!): an error inside a mapping aborts the rest of
     -- the mapping, so `c4l` only runs when the search actually found a marker.
-    local feed = vim.api.nvim_replace_termcodes(',.', true, false, true)
+    local feed = vim.api.nvim_replace_termcodes('zz', true, false, true)
     vim.api.nvim_feedkeys(feed, 'tx', false)
     local jumped = vim.api.nvim_buf_get_lines(0, 2, 3, false)[1]
-    assert(jumped == 'three  four', ',. must delete the marker and leave the text: ' .. tostring(jumped))
+    assert(jumped == 'three  four', 'zz must delete the marker and leave the text: ' .. tostring(jumped))
     assert(vim.fn.execute('messages'):find('E486', 1, true) == nil, 'a present marker must not raise E486')
-    assert(vim.api.nvim_win_get_cursor(0)[1] == 3, ',. must move the cursor to the marker line')
-    vim.fn.delete(tmp)
+    assert(vim.api.nvim_win_get_cursor(0)[1] == 3, 'zz must move the cursor to the marker line')
+    assert(vim.api.nvim_get_mode().mode == 'n', 'zz must stay in Normal mode')
+    vim.cmd('silent! messages clear')
 
     -- No marker: the search raises E486, which aborts the mapping before `c4l`;
     -- that is expected, and the buffer must stay intact. Capture the message and
@@ -179,26 +218,28 @@ local function assertions()
     local captured = vim.fn.execute('messages')
     vim.cmd('silent! messages clear')
     assert(vim.deep_equal(before, vim.api.nvim_buf_get_lines(0, 0, -1, false)),
-      ',. without a marker must not modify the buffer')
+      'zz without a marker must not modify the buffer')
     assert(captured:find('E486', 1, true) ~= nil, 'a missing marker must raise E486')
     vim.fn.delete(tmp)
-  end
-  do
-    local tmp = vim.fn.tempname() .. '.txt'
-    local lines = {}
-    for i = 1, 90 do lines[i] = 'line' .. i end
-    vim.fn.writefile(lines, tmp)
-    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(tmp))
-    -- Park the cursor high on the screen (zt + 'scrolloff') so `zz` has to move
-    -- the viewport; stock zz centers without touching the text.
-    vim.cmd('silent normal! 75G')
-    vim.cmd('silent normal! zt')
-    local before = vim.fn.line('w0')
-    vim.cmd('silent normal! zz')
-    assert(vim.fn.line('.') == 75, 'zz must keep the cursor line')
-    assert(vim.fn.line('w0') ~= before, 'zz must center the cursor (topline ' .. before .. ' -> ' .. vim.fn.line('w0') .. ')')
-    assert(vim.api.nvim_buf_get_lines(0, 74, 75, false)[1] == 'line75', 'zz must not modify text')
-    vim.fn.delete(tmp)
+
+    -- `,.` in Normal mode inserts a marker at the cursor and stays in Normal mode.
+    local tmp2 = vim.fn.tempname() .. '.txt'
+    vim.fn.writefile({ 'abcdef' }, tmp2)
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(tmp2))
+    vim.api.nvim_win_set_cursor(0, { 1, 0 })
+    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(',.', true, false, true), 'tx', false)
+    assert(vim.api.nvim_buf_get_lines(0, 0, 1, false)[1] == 'a<++>bcdef',
+      'normal ,. must insert a <++> marker at the cursor: ' .. vim.inspect(vim.api.nvim_buf_get_lines(0, 0, 1, false)[1]))
+    assert(vim.api.nvim_get_mode().mode == 'n' and vim.api.nvim_win_get_cursor(0)[2] == 4,
+      'normal ,. must return to Normal mode after the marker')
+    -- Insert-mode abbreviation still expands.
+    vim.api.nvim_win_set_cursor(0, { 1, 0 })
+    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes('A,. ', true, false, true), 'tx', false)
+    assert(vim.api.nvim_buf_get_lines(0, 0, 1, false)[1] == 'a<++>bcdef<++> ',
+      'insert-mode ,. abbreviation must insert a marker: ' .. vim.inspect(vim.api.nvim_buf_get_lines(0, 0, 1, false)[1]))
+    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes('<Esc>', true, false, true), 'tx', false)
+    vim.cmd('silent! messages clear')
+    vim.fn.delete(tmp2)
   end
 
   -- Visual indent descriptions must match the direction.
