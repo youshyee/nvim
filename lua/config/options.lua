@@ -80,7 +80,6 @@ opt.undofile = true
 opt.undodir = { undo_dir }
 
 -- Terminal behavior and colors.
-g.neoterm_autoscroll = 1
 local terminal_colors = {
   '#000000', '#FF5555', '#50FA7B', '#F1FA8C', '#BD93F9', '#FF79C6',
   '#8BE9FD', '#BFBFBF', '#4D4D4D', '#FF6E67', '#5AF78E', '#F4F99D',

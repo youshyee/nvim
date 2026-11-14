@@ -14,8 +14,10 @@ After installing Neovim:
 1. Install the plugins with `:PlugInstall` (review updates with `:PlugDiff`, remove retired plugins with `:PlugClean`, and save a known-good `:PlugSnapshot` before upgrades).
 2. Run `:checkhealth`; Python plugins require Python 3 and `pynvim`; CoC requires Node.js 20.19.0 or newer.
 3. Install `ripgrep`, `ranger`, and `fzf` for file/search commands.
-4. Install `xclip` for Linux/Xorg clipboard support.
-5. A Nerd Font is optional but recommended for icons.
+4. Install `ctags` (universal-ctags) so `<Space>s T` (`:Tags`) and `<Space>s s`
+   (`:BTags`) can build a tag list; without it both open an empty picker.
+5. Install `xclip` for Linux/Xorg clipboard support.
+6. A Nerd Font is optional but recommended for icons.
 
 Removed plugins: `asyncrun.vim` + `asynctasks.vim` (their `:AsyncRun` bridge
 raised `E519: Option not supported: noshellslash` on Neovim 0.12/Linux),

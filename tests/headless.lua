@@ -265,6 +265,18 @@ local function assertions()
   assert(vim.api.nvim_get_hl(0, { name = 'IlluminatedWordText', link = false }).undercurl == nil,
     'illuminate highlight groups must be gone')
 
+  -- Dead config that must not come back: a dormant module targeting uninstalled
+  -- plugins, globals for plugins that do not exist, and an eslint extension with
+  -- no eslint binary and no bundled server.
+  assert(pcall(require, 'config.dormant') == false, 'config.dormant must not exist')
+  assert(vim.fn.filereadable(vim.fn.stdpath('config') .. '/lua/config/dormant.lua') == 0, 'dormant.lua must be deleted')
+  assert(vim.g.werewolf_day_themes == nil and vim.g.werewolf_night_themes == nil,
+    'werewolf globals must be gone')
+  assert(vim.g.werewolf_day_start == nil and vim.g.werewolf_day_end == nil, 'werewolf globals must be gone')
+  assert(vim.g.neoterm_autoscroll == nil, 'neoterm global must be gone')
+  assert(not vim.tbl_contains(vim.g.coc_global_extensions, 'coc-eslint'), 'coc-eslint must not be declared')
+  assert(#vim.g.coc_global_extensions == 17, 'coc_global_extensions must have 17 entries (18 with prettier installed)')
+
   -- which-key leaves must point at things that exist: gitgutter is deferred, so
   -- its <Plug> maps do not exist at startup and the leaves use the command shims.
   do

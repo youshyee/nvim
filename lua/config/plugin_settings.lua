@@ -48,7 +48,7 @@ g.coc_global_extensions = {
   'coc-sh', 'coc-texlab', 'coc-vimtex', 'coc-html', 'coc-json', 'coc-yank',
   'coc-gitignore', 'coc-vimlsp', 'coc-lists', 'coc-git',
   'coc-translator', 'coc-yaml', 'coc-actions', 'coc-diagnostic',
-  'coc-pyright', 'coc-syntax', 'coc-eslint', 'coc-tsserver',
+  'coc-pyright', 'coc-syntax', 'coc-tsserver',
 }
 -- coc-prettier paints "Prettier Error" in the statusline whenever its binary is
 -- missing — even on filetypes it would never format — so only install it when
@@ -281,10 +281,6 @@ g.vimtex_motion_enabled = 1
 g.vimtex_format_enabled = 1
 g.vimtex_fold_enabled = 1
 g.vimtex_log_verbose = 0
-g.werewolf_day_themes = { 'peachpuff', 'morning' }
-g.werewolf_night_themes = { 'deus', 'dracula', 'tokyonight', 'codemonkey', 'darkplus' }
-g.werewolf_day_start = 8
-g.werewolf_day_end = 15
 
 g.AutoPairsMapSpace = 0
 -- Coc owns insert <CR>; auto-pairs must not wrap it.
