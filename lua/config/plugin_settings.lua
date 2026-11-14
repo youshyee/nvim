@@ -313,6 +313,10 @@ g.vimtex_fold_enabled = 1
 g.vimtex_log_verbose = 0
 
 g.AutoPairsMapSpace = 0
+-- No plugin here uses the Node.js provider (`:node`): coc.nvim spawns its own
+-- node process and markdown-preview calls the `node` binary directly, so the
+-- provider only produced a "Missing neovim npm package" health warning.
+g.loaded_node_provider = 0
 g.loaded_perl_provider = 0
 g.loaded_ruby_provider = 0
 
