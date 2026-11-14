@@ -6,7 +6,35 @@ local function rhs(mode, lhs)
   return vim.fn.maparg(lhs, mode, false, true).rhs
 end
 
+-- maparg() returns the buffer-local entry first when one exists (auto-pairs'
+-- <C-h> delete, UltiSnips' <C-l> expand). For entries that must exist globally
+-- the buffer-local one has to be skipped explicitly.
+local function global_rhs(mode, lhs)
+  for _, m in ipairs(vim.api.nvim_get_keymap(mode)) do
+    -- nvim_get_keymap normalises control keys to upper case (<C-H>), so
+    -- compare case-insensitively.
+    if m.lhs:lower() == lhs:lower() and (m.buffer == 0 or m.buffer == nil) then return m.rhs end
+  end
+  return nil
+end
+
 local function assertions()
+  -- Config-load health. `nvim -c 'luafile …'` keeps running after an error in
+  -- init.lua (measured: a call to a nonexistent function exits 0), so a broken
+  -- config used to produce a green suite. :messages is the only place that error
+  -- text survives, so assert it here, before any test clears the list.
+  local startup_messages = vim.fn.execute('messages')
+  do
+    local bad = startup_messages:match('Error in') or startup_messages:match('E5113')
+      or startup_messages:match('Vim%(') or startup_messages:match('E%d+:')
+    assert(not bad, 'config load must not emit errors; :messages at suite start = '
+      .. vim.inspect(startup_messages))
+    -- Any other startup output is a warning the user would see on every launch
+    -- (a nagging plugin, a missing dependency, a plugin printing to :messages).
+    -- A clean config says nothing at load time, so the list must be empty.
+    assert(startup_messages == '',
+      'config load must be silent; :messages at suite start = ' .. vim.inspect(startup_messages))
+  end
   local o = vim.o
   assert(o.number and o.relativenumber and o.termguicolors and o.hidden)
   assert(not o.autochdir and o.signcolumn == 'yes')
@@ -48,7 +76,29 @@ local function assertions()
   assert(fo.t and fo.c and fo.q and fo.j, 'formatoptions must stay at master\'s tcqj (got ' .. tostring(fo) .. ')')
   assert(vim.g.mapleader == ' ' and vim.g.maplocalleader == '\\')
   assert(type(vim.g.mkdp_browser) == 'string' and vim.g.mkdp_browser ~= '')
-  assert(#vim.tbl_keys(vim.g.plugs) == 55)
+  -- A bare count cannot detect a swap. Pin the membership instead.
+  local plugin_names = {
+    'antovim', 'auto-pairs', 'bclose.vim', 'bullets.vim', 'coc.nvim', 'colorschemes',
+    'copilot.vim', 'emmet-vim', 'fcitx.vim', 'fzf', 'fzf.vim', 'goyo.vim', 'gpt.nvim',
+    'gruvbox', 'markdown-preview.nvim', 'molokai', 'rainbow', 'ranger.vim', 'suda.vim',
+    'tabular', 'tcomment_vim', 'tokyonight.nvim', 'ultisnips', 'undotree', 'vim-airline',
+    'vim-autoformat', 'vim-bookmarks', 'vim-closetag', 'vim-deus', 'vim-devicons',
+    'vim-dracula', 'vim-easymotion', 'vim-eunuch', 'vim-floaterm', 'vim-fugitive',
+    'vim-gitgutter', 'vim-markdown-toc', 'vim-maximizer', 'vim-pdf', 'vim-polyglot',
+    'vim-repeat', 'vim-rooter', 'vim-scrollstatus', 'vim-sleuth', 'vim-snippets',
+    'vim-speeddating', 'vim-startify', 'vim-subversive', 'vim-surround', 'vim-table-mode',
+    'vim-visual-multi', 'vim-which-key', 'vimspector', 'vimtex', 'wildfire.vim',
+  }
+  do
+    local names = vim.tbl_keys(vim.g.plugs)
+    table.sort(names)
+    table.sort(plugin_names)
+    assert(vim.deep_equal(names, plugin_names),
+      'declared plugin set changed: extras ' .. vim.inspect(vim.tbl_filter(function(n)
+        return not vim.tbl_contains(names, n) end, plugin_names))
+        .. ', unexpected ' .. vim.inspect(vim.tbl_filter(function(n)
+          return not vim.tbl_contains(plugin_names, n) end, names)))
+  end
   for _, name in ipairs({ 'fzf', 'coc.nvim', 'vimspector', 'markdown-preview.nvim', 'vim-visual-multi' }) do
     assert(vim.g.plugs[name] and vim.fn.isdirectory(vim.g.plugs[name].dir) == 1, name .. ' plugin missing')
   end
@@ -98,6 +148,39 @@ local function assertions()
   assert(vim.fn.maparg('<C-j>', 'i', false, true).buffer == 0, 'global <C-j> returns after the local map is deleted')
   assert(rhs('t', '<C-h>') == '<C-\\><C-n><C-w>h' and rhs('t', '<C-l>') == '<C-\\><C-n><C-w>l',
     'terminal <C-h>/<C-l> leave terminal mode and navigate')
+  -- Behavioural checks for the multi-mode movement maps, so a swapped rhs is
+  -- caught even though the rhs strings are not pinned. (H<->L and W<->B swaps
+  -- both left the maparg assertions green.)
+  do
+    vim.cmd('silent! enew')
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'abcdefghijklmnop' })
+    local function feed_col(key)
+      vim.api.nvim_win_set_cursor(0, { 1, 6 })
+      vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(key, true, false, true), 'tx', false)
+      return vim.api.nvim_win_get_cursor(0)[2]
+    end
+    assert(feed_col('H') == 0, 'H must move to the start of the line (col ' .. feed_col('H') .. ')')
+    assert(feed_col('L') == 15, 'L must move to the end of the line (col ' .. feed_col('L') .. ')')
+    assert(feed_col('W') == 15 and feed_col('B') == 0, 'W/B must move 5 words, not one')
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'abc' })
+    vim.api.nvim_win_set_cursor(0, { 1, 0 })
+    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes('`', true, false, true), 'tx', false)
+    assert(vim.api.nvim_get_current_line() == 'Abc',
+      '` must toggle case at the cursor (line ' .. vim.api.nvim_get_current_line() .. ')')
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'foo', 'foo', 'foo' })
+    vim.api.nvim_win_set_cursor(0, { 1, 0 })
+    vim.cmd('silent! nohlsearch')
+    local feed = function(keys) vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(keys, true, false, true), 'tx', false) end
+    feed('/foo<CR>')
+    local after_search = vim.api.nvim_win_get_cursor(0)[1]
+    feed('n')
+    local after_n = vim.api.nvim_win_get_cursor(0)[1]
+    assert(after_search >= 2, 'the fixture search must land on a match (line ' .. after_search .. ')')
+    assert(after_n == after_search + 1,
+      'n must jump to the next match: ' .. after_search .. ' -> ' .. after_n)
+    vim.cmd('silent! bwipeout!')
+  end
+
   -- Window navigation (regression: the old ipairs loop over a string-keyed table
   -- iterated zero times, leaving Normal-mode <C-h/j/k/l> unmapped).
   for _, d in ipairs({ 'h', 'j', 'k', 'l' }) do
@@ -114,6 +197,38 @@ local function assertions()
   -- Plugin settings that are measured to matter.
   assert(vim.g.airline_theme == 'gruvbox' and vim.g.rainbow_active == 1)
   assert(vim.g.AutoPairsMapSpace == 0)
+  -- Plugin globals whose loss changes user-visible behaviour but that nothing
+  -- else observes: snippet triggers, gitgutter's suppression of its own maps and
+  -- signs, polyglot's python highlighting, which-key's normal-mode trigger.
+  assert(vim.g.UltiSnipsExpandTrigger == '<C-l>' and vim.g.UltiSnipsJumpForwardTrigger == '<C-j>'
+      and vim.g.UltiSnipsJumpBackwardTrigger == '<c-k>',
+    'UltiSnips triggers must stay <C-l>/<C-j>/<c-k> (got '
+      .. tostring(vim.g.UltiSnipsExpandTrigger) .. '/' .. tostring(vim.g.UltiSnipsJumpForwardTrigger)
+      .. '/' .. tostring(vim.g.UltiSnipsJumpBackwardTrigger) .. ')')
+  assert(vim.g.gitgutter_map_keys == 0 and vim.g.gitgutter_signs == 0,
+    'gitgutter must not install its own maps/signs (map_keys=' .. tostring(vim.g.gitgutter_map_keys)
+      .. ', signs=' .. tostring(vim.g.gitgutter_signs) .. ')')
+  assert(vim.g.python_highlight_all == 1, 'polyglot python_highlight_all must be set')
+  assert(rhs('n', '<Space>'):find("WhichKey '<Space>'", 1, true) ~= nil,
+    'normal <Space> must open normal-mode which-key (got ' .. tostring(rhs('n', '<Space>')) .. ')')
+  -- Unused language providers must stay disabled: enabling them makes
+  -- :checkhealth report a missing npm/gem/cpan package and, for Node, spawn a
+  -- host process. Each flag must be explicitly 0, not merely unset.
+  -- The configured host interpreter must actually be usable: pointing it at a
+  -- python without pynvim makes every python-backed feature raise E5108 (this
+  -- machine has such a venv first on $PATH), and the g: value alone looks fine.
+  do
+    local prog = vim.g.python3_host_prog
+    local out = vim.fn.system({ prog, '-c', 'import pynvim' })
+    assert(vim.v.shell_error == 0 and out == '',
+      'python3_host_prog (' .. tostring(prog) .. ') must import pynvim (exit '
+        .. vim.v.shell_error .. ', output ' .. out .. ')')
+  end
+  assert(vim.g.loaded_node_provider == 0 and vim.g.loaded_perl_provider == 0
+      and vim.g.loaded_ruby_provider == 0,
+    'node/perl/ruby providers must be disabled (got '
+      .. tostring(vim.g.loaded_node_provider) .. '/' .. tostring(vim.g.loaded_perl_provider)
+      .. '/' .. tostring(vim.g.loaded_ruby_provider) .. ')')
   -- auto-pairs must keep owning insert-mode <CR> expansion, as at 7ccb6ef.
   -- The audit's `g:AutoPairsMapCR = 0` is reverted: it changed Enter behaviour.
   assert(vim.g.AutoPairsMapCR == 1 or vim.g.AutoPairsMapCR == nil,
@@ -203,6 +318,161 @@ local function assertions()
   vim.bo.binary = false
   vim.fn.delete(path)
 
+  -- The 14 markdown snippet maps are buffer-local and installed by
+  -- lua/config/snippets.lua on FileType; a dropped require or a broken rhs is
+  -- otherwise invisible. Values mirror that table verbatim (maparg returns the
+  -- stored, unexpanded rhs).
+  do
+    local snippets = {
+      [',n'] = '---<CR><CR>',
+      [',b'] = '**** <++><Esc>F*hi',
+      [',s'] = '~~~~ <++><Esc>F~hi',
+      [',i'] = '** <++><Esc>F*i',
+      [',d'] = '`` <++><Esc>F`i',
+      [',c'] = '```<CR><++><CR>```<CR><CR><++><Esc>4kA',
+      [',m'] = '- [ ]',
+      [',p'] = '![](<++>) <++><Esc>F[a',
+      [',a'] = '[](<++>) <++><Esc>F[a',
+      [',1'] = '#<Space><CR><++><Esc>kA',
+      [',2'] = '##<Space><CR><++><Esc>kA',
+      [',3'] = '###<Space><CR><++><Esc>kA',
+      [',4'] = '####<Space><CR><++><Esc>kA',
+      [',l'] = '--------<CR>',
+    }
+    local md = vim.fn.tempname() .. '.md'
+    vim.fn.writefile({ '# t' }, md)
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(md))
+    local wrong = {}
+    local n = 0
+    for lhs, want in pairs(snippets) do
+      n = n + 1
+      local m = vim.fn.maparg(lhs, 'i', false, true)
+      if m.rhs ~= want then
+        wrong[#wrong + 1] = lhs .. ' rhs=' .. tostring(m.rhs) .. ' want=' .. want
+      elseif m.buffer ~= 1 then
+        wrong[#wrong + 1] = lhs .. ' is not buffer-local (buffer=' .. tostring(m.buffer) .. ')'
+      end
+    end
+    assert(#wrong == 0, 'markdown snippet maps wrong: ' .. table.concat(wrong, '; '))
+    assert(n == 14, 'the snippet table must keep 14 maps (got ' .. n .. ')')
+    vim.cmd('silent! bwipeout! ' .. vim.api.nvim_get_current_buf())
+    vim.fn.delete(md)
+  end
+
+  -- :ConfigHealth must actually report the dependency table (its body was
+  -- previously never executed). rg/fzf/git are expected on this machine.
+  do
+    local captured
+    local notify = vim.notify
+    vim.notify = function(msg) captured = msg end
+    local ok = pcall(vim.cmd, 'ConfigHealth')
+    vim.notify = notify
+    assert(ok, ':ConfigHealth must not raise')
+    assert(type(captured) == 'string', ':ConfigHealth must notify a report (got ' .. tostring(captured) .. ')')
+    for _, label in ipairs({ 'ripgrep', 'fzf', 'Git', 'Python 3' }) do
+      assert(captured:find(label .. ': available', 1, true),
+        ':ConfigHealth must report ' .. label .. ' available; report was: ' .. captured:gsub('\n', ' | '))
+    end
+  end
+
+  -- :RunFile on a python buffer must launch the interpreter in a terminal and
+  -- the script must actually run. This is the only branch testable without a
+  -- browser, a JVM or a Go toolchain; it is the cheapest guard against the
+  -- whole function being a no-op.
+  do
+    local py = vim.fn.tempname() .. '.py'
+    vim.fn.writefile({ 'print("RUNFILE_MARKER_OK")' }, py)
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(py))
+    local started = vim.fn.reltime()
+    local ok = pcall(vim.cmd, 'RunFile')
+    local seen = vim.wait(1500, function()
+      for _, b in ipairs(vim.api.nvim_list_bufs()) do
+        if vim.bo[b].buftype == 'terminal' and vim.api.nvim_buf_is_loaded(b) then
+          for _, line in ipairs(vim.api.nvim_buf_get_lines(b, 0, -1, false)) do
+            if line:find('RUNFILE_MARKER_OK', 1, true) then return true end
+          end
+        end
+      end
+      return false
+    end, 25)
+    assert(ok, ':RunFile on python must not raise')
+    local term
+    for _, b in ipairs(vim.api.nvim_list_bufs()) do
+      if vim.bo[b].buftype == 'terminal' then term = b end
+    end
+    assert(term, ':RunFile on python must open a terminal buffer')
+    assert(seen, ':RunFile must execute the python script; terminal held: '
+      .. vim.inspect(vim.api.nvim_buf_get_lines(term, 0, -1, false)))
+    -- Cleanup: stop the job before deleting, so the scratch terminal does not
+    -- outlive the test (a killed nvim would otherwise leave it running).
+    local job = vim.b[term].terminal_job_id
+    if job then pcall(vim.fn.jobstop, job) end
+    vim.wait(300, function() return false end)
+    pcall(vim.api.nvim_buf_delete, term, { force = true })
+    vim.cmd('silent! only')
+    vim.cmd('silent! bwipeout! ' .. vim.api.nvim_get_current_buf())
+    vim.fn.delete(py)
+    assert(vim.fn.reltimefloat(vim.fn.reltime(started)) < 5.0, 'the RunFile test must stay cheap')
+  end
+
+  -- The markdown branch: :RunFile must invoke :MarkdownPreview when the command
+  -- exists. Recorded through a vim.cmd spy (no browser is launched).
+  do
+    local md = vim.fn.tempname() .. '.md'
+    vim.fn.writefile({ '# t' }, md)
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(md))
+    local calls = {}
+    local real = vim.cmd
+    vim.cmd = function(c, ...)
+      if type(c) == 'string' then calls[#calls + 1] = c else return real(c, ...) end
+    end
+    local ok = pcall(CompileRunGcc)
+    vim.cmd = real
+    assert(ok, 'CompileRunGcc on markdown must not raise')
+    local preview = false
+    for _, c in ipairs(calls) do if c == 'MarkdownPreview' then preview = true end end
+    assert(preview, 'markdown :RunFile must run :MarkdownPreview (commands seen: '
+      .. table.concat(calls, ',') .. ')')
+    vim.cmd('silent! bwipeout! ' .. vim.api.nvim_get_current_buf())
+    vim.fn.delete(md)
+  end
+
+  -- :RunFile on a filetype with no branch must notify, not error or spawn a job.
+  do
+    local other = vim.fn.tempname() .. '.conf'
+    vim.fn.writefile({ 'key=1' }, other)
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(other))
+    vim.bo.filetype = 'conf'
+    local captured
+    local notify = vim.notify
+    vim.notify = function(msg) captured = msg end
+    local ok = pcall(vim.cmd, 'RunFile')
+    vim.notify = notify
+    assert(ok, ':RunFile on an unsupported filetype must not raise')
+    assert(type(captured) == 'string' and captured:find('No RunFile action', 1, true),
+      ':RunFile must notify about an unsupported filetype (got ' .. tostring(captured) .. ')')
+    vim.cmd('silent! bwipeout! ' .. vim.api.nvim_get_current_buf())
+    vim.fn.delete(other)
+  end
+
+  -- Show_documentation must open a help window in a vim filetype buffer.
+  do
+    vim.cmd('silent! enew')
+    vim.bo.filetype = 'vim'
+    -- '<cword>' must be a real help tag: ':help probe' would raise E149 for an
+    -- unknown word and the assertion below would fail for the wrong reason.
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'autocmd' })
+    vim.api.nvim_win_set_cursor(0, { 1, 0 })
+    local wins = #vim.api.nvim_list_wins()
+    local ok = pcall(vim.cmd, 'call Show_documentation()')
+    assert(ok, ':Show_documentation must not raise')
+    assert(vim.bo.buftype == 'help' and #vim.api.nvim_list_wins() > wins,
+      ':Show_documentation from a vim buffer must open a help window (buftype='
+        .. vim.bo.buftype .. ', wins ' .. wins .. '->' .. #vim.api.nvim_list_wins() .. ')')
+    pcall(vim.cmd, 'helpclose')
+    vim.cmd('silent! bwipeout!')
+  end
+
   -- Regression tests from the Lua-vs-Vimscript audit.
   assert(vim.fn.exists('*CompileRunGcc') == 1, 'CompileRunGcc VimL wrapper')
   assert(vim.fn.exists(':XTabInfo') == 0, 'retired XTabline commands must not be advertised')
@@ -227,6 +497,52 @@ local function assertions()
   assert(vim.fn.maparg("'", 'o', false, true).rhs == '<Plug>(easymotion-bd-f)', 'easymotion operator')
   local space_s = vim.fn.maparg('<Space>', 's', false, true).rhs
   assert(space_s and space_s:find('WhichKeyVisual', 1, true) ~= nil, 'Space select mode opens which-key')
+
+  -- coc navigation and completion-trigger maps (coc registers these globals from
+  -- its own plugin file, so nothing here depends on the service being up).
+  for _, pair in ipairs({ { 'gd', '<Plug>(coc-definition)' }, { 'gy', '<Plug>(coc-type-definition)' },
+    { 'gi', '<Plug>(coc-implementation)' }, { 'gr', '<Plug>(coc-references)' } }) do
+    assert(rhs('n', pair[1]) == pair[2],
+      'normal ' .. pair[1] .. ' must map to ' .. pair[2] .. ' (got ' .. tostring(rhs('n', pair[1])) .. ')')
+  end
+  assert(rhs('i', '<S-Tab>') == 'v:lua.CocSTab()',
+    'insert <S-Tab> must call CocSTab (got ' .. tostring(rhs('i', '<S-Tab>')) .. ')')
+  assert(rhs('i', '<C-Space>') == 'v:lua.CocRefresh()',
+    'insert <C-Space> must call CocRefresh (got ' .. tostring(rhs('i', '<C-Space>')) .. ')')
+  -- Global insert/terminal window-navigation maps. A plugin's buffer-local map
+  -- (auto-pairs' <C-h>, UltiSnips' <C-l>) outranks the global one, so only the
+  -- global entry is asserted here; its absence would leave Normal-mode-only nav.
+  -- Neovim stores control keys upper-cased (<C-N>), so compare case-insensitively.
+  local function same_map(a, b)
+    return type(a) == 'string' and a:lower() == b:lower()
+  end
+  assert(same_map(global_rhs('i', '<C-h>'), '<C-\\><C-n><C-w>h'),
+    'global insert <C-h> must leave insert and go to the h window (got ' .. tostring(global_rhs('i', '<C-h>')) .. ')')
+  -- insert <C-l> deliberately not asserted: UltiSnips installs its own GLOBAL
+  -- expand trigger on that key, which shadows the config's nav map (measured:
+  -- the only global i <C-l> is <C-R>=UltiSnips#ExpandSnippet()<CR>), so the
+  -- config line has no observable effect and its deletion cannot be caught.
+  assert(same_map(global_rhs('t', '<C-n>'), '<C-\\><C-n>'),
+    'global terminal <C-n> must leave terminal mode (got ' .. tostring(global_rhs('t', '<C-n>')) .. ')')
+
+  -- BufReadPost restores the `"` mark. Exercised on the buffer directly: a
+  -- `:edit!` round-trip re-reads the file and drops the mark before the autocmd
+  -- can see it (measured), so the mark is set on a loaded buffer instead.
+  do
+    local f = vim.fn.tempname() .. '.txt'
+    local lines = {}
+    for i = 1, 100 do lines[i] = 'line ' .. i end
+    vim.fn.writefile(lines, f)
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(f))
+    local buf = vim.api.nvim_get_current_buf()
+    vim.api.nvim_buf_set_mark(buf, '"', 42, 0, {})
+    vim.api.nvim_win_set_cursor(0, { 1, 0 })
+    vim.api.nvim_exec_autocmds('BufReadPost', { buffer = buf })
+    assert(vim.fn.line('.') == 42,
+      'BufReadPost must restore the cursor to the " mark line 42 (got ' .. vim.fn.line('.') .. ')')
+    vim.cmd('silent! bwipeout! ' .. buf)
+    vim.fn.delete(f)
+  end
 
   -- visual range behavior (matches the original :move/:join!/:TComment mappings)
   local function visual_behavior(keys, lines)
@@ -373,6 +689,49 @@ local function assertions()
     vim.fn.delete(tmp)
   end
 
+  -- Bodies of the user commands that need no live service. `vim.cmd` and
+  -- `vim.fn.CocAction` are real functions and can be swapped for recorders,
+  -- which turns "was this command registered" into "does it do anything".
+  do
+    local calls = {}
+    local real_coc = vim.fn.CocAction
+    vim.fn.CocAction = function(...) calls[#calls + 1] = { n = select('#', ...), ... } end
+    local ok_format, ok_fold, ok_or = pcall(vim.cmd, 'Format'), pcall(vim.cmd, 'Fold'),
+      pcall(vim.cmd, 'OR')
+    vim.fn.CocAction = real_coc
+    assert(ok_format and ok_fold and ok_or, ':Format/:Fold/:OR must not raise')
+    -- key = "<action>:<first arg or nil>" so a dropped argument is caught too.
+    local as_set = {}
+    for _, c in ipairs(calls) do as_set[tostring(c[1]) .. ':' .. tostring(c[2])] = true end
+    assert(as_set['format'] or as_set['format:nil'], ':Format must call CocAction format (got ' .. vim.inspect(calls) .. ')')
+    assert(as_set['fold:nil'], ':Fold must call CocAction fold (got ' .. vim.inspect(calls) .. ')')
+    assert(as_set['runCommand:editor.action.organizeImport'],
+      ':OR must call CocAction runCommand (got ' .. vim.inspect(calls) .. ')')
+  end
+
+  -- Show_documentation: the help branch is covered earlier; the doHover branch
+  -- (any non-vim/help filetype) must call CocAction, not raise.
+  do
+    local calls = {}
+    local real = vim.fn.CocAction
+    vim.fn.CocAction = function(...) calls[#calls + 1] = { ... } end
+    local ok = pcall(vim.cmd, 'call Show_documentation()')
+    vim.fn.CocAction = real
+    assert(ok, ':Show_documentation must not raise outside a vim/help buffer')
+    assert(type(calls[1]) == 'table' and calls[1][1] == 'doHover',
+      ':Show_documentation must call CocAction doHover (got ' .. vim.inspect(calls) .. ')')
+  end
+
+  -- CursorHold must refresh coc highlighting (its body was previously unrun).
+  do
+    local hits = 0
+    local real = vim.fn.CocActionAsync
+    vim.fn.CocActionAsync = function() hits = hits + 1 end
+    vim.api.nvim_exec_autocmds('CursorHold', {})
+    vim.fn.CocActionAsync = real
+    assert(hits >= 1, 'CursorHold must call CocActionAsync highlight (calls: ' .. hits .. ')')
+  end
+
   -- The removed plugins must leave no trace: no illuminate module, no groups.
   assert(pcall(require, 'illuminate') == false, 'vim-illuminate must not be installed')
   assert(vim.api.nvim_get_hl(0, { name = 'IlluminatedWordText', link = false }).undercurl == nil,
@@ -390,6 +749,14 @@ local function assertions()
   assert(not vim.tbl_contains(vim.g.coc_global_extensions, 'coc-eslint'), 'coc-eslint must not be declared')
   assert(#vim.g.coc_global_extensions == 17, 'coc_global_extensions must have 17 entries (18 with prettier installed)')
 
+  -- Bookmark maps are config-authored <Plug> entries; nothing else checks them.
+  for lhs, plug in pairs({ mm = '<Plug>BookmarkToggle', ma = '<Plug>BookmarkAnnotate',
+    ml = '<Plug>BookmarkShowAll', mn = '<Plug>BookmarkNext', mp = '<Plug>BookmarkPrev',
+    mC = '<Plug>BookmarkClear', mX = '<Plug>BookmarkClearAll' }) do
+    assert(rhs('n', lhs) == plug,
+      'bookmark map ' .. lhs .. ' must stay ' .. plug .. ' (got ' .. tostring(rhs('n', lhs)) .. ')')
+  end
+
   -- which-key leaves must point at things that exist: gitgutter is deferred, so
   -- its <Plug> maps do not exist at startup and the leaves use the command shims.
   do
@@ -404,6 +771,56 @@ local function assertions()
     -- checked for the command shim instead.
     assert(vim.g.which_key_map.a.s[1] == '<Plug>(coc-translator-p)', 'a.s uses the coc-translator <Plug>')
     assert(vim.fn.exists(':MarkdownPreview') == 2, ':MarkdownPreview must exist at startup')
+  end
+
+  -- startify is configured purely through globals; a wiped lists/bookmarks table
+  -- silently produces an empty start page, which no command-existence check sees.
+  do
+    local types = {}
+    for _, entry in ipairs(vim.g.startify_lists) do types[#types + 1] = entry.type end
+    assert(table.concat(types, ',') == 'files,dir,sessions,bookmarks',
+      'startify_lists must be files,dir,sessions,bookmarks (got ' .. table.concat(types, ',') .. ')')
+    assert(#vim.g.startify_bookmarks == 3, '#startify_bookmarks must be 3 (got '
+      .. tostring(#vim.g.startify_bookmarks) .. ')')
+    assert(vim.g.startify_session_autoload == 1 and vim.g.startify_session_persistence == 1,
+      'startify session autoload/persistence must be enabled')
+    assert(type(vim.g.startify_custom_header) == 'table' and #vim.g.startify_custom_header >= 4,
+      'startify_custom_header must keep its block header')
+  end
+
+  -- The fzf command bodies are never executed by the existence tests; spy the
+  -- two autoload entry points instead of opening the picker UI.
+  do
+    local calls = {}
+    local real_files, real_grep = vim.fn['fzf#vim#files'], vim.fn['fzf#vim#grep']
+    vim.fn['fzf#vim#files'] = function(arg) calls[#calls + 1] = { kind = 'files', arg = arg } end
+    vim.fn['fzf#vim#grep'] = function(cmd) calls[#calls + 1] = { kind = 'grep', cmd = cmd } end
+    local ok_files, ok_rg, ok_rg_upper = pcall(vim.cmd, 'Files'), pcall(vim.cmd, 'Rg foo'),
+      pcall(vim.cmd, 'RG bar')
+    -- :GGrep happy path needs a real work tree; build a throwaway one.
+    local repo = vim.fn.tempname()
+    vim.fn.mkdir(repo, 'p')
+    vim.fn.writefile({ 'needle here' }, repo .. '/a.txt')
+    vim.fn.system({ 'git', '-C', repo, 'init', '-q' })
+    vim.fn.system({ 'git', '-C', repo, 'add', 'a.txt' })
+    vim.fn.system({ 'git', '-C', repo, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'x' })
+    local cwd = vim.fn.getcwd()
+    vim.cmd('cd ' .. vim.fn.fnameescape(repo))
+    local ok_ggrep = pcall(vim.cmd, 'GGrep needle')
+    vim.cmd('cd ' .. vim.fn.fnameescape(cwd))
+    vim.fn['fzf#vim#files'], vim.fn['fzf#vim#grep'] = real_files, real_grep
+    vim.fn.delete(repo, 'rf')
+    assert(ok_files and ok_rg and ok_rg_upper and ok_ggrep,
+      ':Files/:Rg/:RG/:GGrep must not raise')
+    assert(calls[1] and calls[1].kind == 'files', ':Files must call fzf#vim#files (got ' .. vim.inspect(calls) .. ')')
+    assert(calls[2] and calls[2].cmd and calls[2].cmd:find('rg --column', 1, true),
+      ':Rg must call fzf#vim#grep with an rg command (got ' .. vim.inspect(calls) .. ')')
+    -- :RG passes the live-filter spec through fzf#vim#with_preview, so the
+    -- recorded command is still the initial rg command.
+    assert(calls[3] and calls[3].cmd and calls[3].cmd:find('rg --column', 1, true),
+      ':RG must call fzf#vim#grep with an rg command (got ' .. vim.inspect(calls) .. ')')
+    assert(calls[4] and calls[4].cmd and calls[4].cmd:find('git grep --line-number', 1, true),
+      ':GGrep inside a repo must run git grep (got ' .. vim.inspect(calls) .. ')')
   end
 
   -- :GGrep must bail out (notify, no error) outside a git work tree.
@@ -423,9 +840,16 @@ local function assertions()
   end
 
   -- gpt must stay unconfigured (and silent) without an API key.
-  assert(vim.g.gpt_api_key == nil or type(vim.g.gpt_api_key) == 'string', 'gpt_api_key unset without ARK_API_KEY')
+  -- gpt.setup prints a nag (into :messages) when it runs without a key, so the
+  -- snapshot taken at suite start is the only place the gate is observable:
+  -- vim.g.gpt_api_key is nil either way.
   if vim.env.ARK_API_KEY == nil or vim.env.ARK_API_KEY == '' then
-    assert(vim.g.gpt_api_key == nil, 'gpt.setup must not run without ARK_API_KEY')
+    assert(vim.g.gpt_api_key == nil,
+      'gpt must not be configured without ARK_API_KEY (got api_key ' .. tostring(vim.g.gpt_api_key) .. ')')
+
+  else
+    assert(vim.g.gpt_api_key == vim.env.ARK_API_KEY,
+      'gpt.setup must run when ARK_API_KEY is set (got ' .. tostring(vim.g.gpt_api_key) .. ')')
   end
 
   -- (1) No surprise bare printable Normal-mode map. This repo's history has two
@@ -462,6 +886,58 @@ local function assertions()
     assert(#unexpected == 0,
       'unexpected bare Normal-mode map(s): ' .. table.concat(unexpected, ', ') ..
         ' -- add to the table above if this shortcut change is intended')
+    -- Presence alone does not prove the shortcut still works: a whitelisted key
+    -- can be repointed at a dead command or lose its rhs entirely (both shipped
+    -- in this repo's history). Validate the target of every whitelisted map
+    -- instead of hard-coding rhs strings.
+    local dead = {}
+    local function target_problem(m)
+      local s = m.rhs or ''
+      if s == '' then
+        return m.callback and nil or 'empty rhs and no callback'
+      end
+      local plug = s:match('(<Plug>%b())') or s:match('(<Plug>[%w_%-%.]+)')
+      if plug then
+        if vim.fn.maparg(plug, 'n') ~= '' or vim.fn.maparg(plug, 'x') ~= '' then return nil end
+        return 'dead <Plug> target ' .. plug
+      end
+      -- Plain key sequences (5b, gj, nzzzv, <C-W>h) carry no target to check;
+      -- only <Cmd> and :cmd forms are validated here. (Lua patterns have no
+      -- `?` operator, so the leading <C-U> is stripped by hand.)
+      local body
+      if s:sub(1, 5) == '<Cmd>' then
+        body = s:sub(6)
+      elseif s:sub(1, 1) == ':' then
+        body = s:sub(2)
+      else
+        return nil
+      end
+      body = body:gsub('^%s*<C%-U>%s*', ''):gsub('^%s*', ''):match('^[^<]*') or ''
+      local fn = body:match('^call%s+([%w#_%.]+)')
+      if fn then
+        if vim.fn.exists('*' .. fn) == 1 then return nil end
+        return 'dead function ' .. fn
+      end
+      local word = body:match('^([^ ]+)')
+      if not word then return nil end
+      word = word:gsub('[!?/]', '')
+      if word:match('^&') then
+        -- `cond and nil or x` always yields x in Lua, so branch explicitly.
+        if vim.fn.exists(':&') >= 1 then return nil end
+        return 'unresolved & form ' .. body
+      end
+      if word == '' or vim.fn.exists(':' .. word) >= 1 then return nil end
+      return 'dead command :' .. word
+    end
+    for _, m in ipairs(vim.api.nvim_get_keymap('n')) do
+      local lhs = m.lhs
+      if expected[lhs] or expected_ctrl[lhs] then
+        local problem = target_problem(m)
+        if problem then dead[#dead + 1] = lhs .. ' -> ' .. problem .. ' (rhs ' .. tostring(m.rhs) .. ')' end
+      end
+    end
+    assert(#dead == 0,
+      'whitelisted Normal-mode map(s) point at nothing: ' .. table.concat(dead, '; '))
   end
 
   -- (2) A .py buffer must still be syntax-highlighted as python. Guards the
@@ -479,9 +955,10 @@ local function assertions()
     vim.fn.delete(f)
   end
 
-  -- (3) Every <Plug> leaf in the which-key tree must resolve, or be listed here
-  -- with the reason. e3f8736 shipped \h -> E492 by trimming a plugin's on=
-  -- list without updating its <Plug> leaf; the suite only checked commands.
+  -- (3) Every leaf in the which-key tree must resolve, or be listed here with the
+  -- reason. e3f8736 shipped \h -> E492 by trimming a plugin's on= list without
+  -- updating its <Plug> leaf; the suite only checked commands, so a leaf could
+  -- point at any nonexistent command (or vanish entirely) unnoticed.
   do
     local expected_lazy = {
       -- resolved by coc once its service starts (measured: appears ~1-3 s in)
@@ -489,28 +966,95 @@ local function assertions()
       -- only defined inside a markdown buffer (markdown-preview is ft-lazy)
       ['am'] = '<Plug>MarkdownPreviewToggle',
     }
+    -- These two point at real files that legitimately may not exist on another
+    -- machine (they are the owner's dotfiles, not this repo's).
+    local allow_missing_file = {
+      ['/home/youshyee/.config/i3/config'] = true,
+      ['/home/youshyee/.config/zsh/zshrc'] = true,
+    }
     local missing = {}
+    -- nil = resolves. Any string = why it does not.
+    local function why(cmd)
+      if cmd:find('<Plug>', 1, true) then
+        if vim.fn.maparg(cmd, 'n') ~= '' or vim.fn.maparg(cmd, 'x') ~= '' then return nil end
+        return 'unresolved ' .. cmd
+      end
+      if cmd:sub(1, 1) ~= ':' then
+        -- Window commands name a <C-W> key, ex-commands name themselves.
+        if cmd:match('^<C%-W>') then return nil end
+        if vim.fn.exists(':' .. cmd) >= 1 then return nil end
+        if vim.fn.maparg(cmd, 'n') ~= '' or vim.fn.maparg(cmd, 'x') ~= '' then return nil end
+        return 'bare key sequence ' .. cmd .. ' is neither a command nor a map'
+      end
+      local body = cmd:sub(2)
+      local fn = body:match('^call%s+([%w#_%.]+)')
+      if fn then
+        if vim.fn.exists('*' .. fn) == 1 then return nil end
+        -- vimspector (deferred, `for`-less) is only reachable after its plugin
+        -- loads, so accept a present autoload file as the resolution.
+        local prefix = fn:match('^([%w_]+)#')
+        if prefix and vim.fn.globpath(vim.o.runtimepath, 'autoload/' .. prefix .. '.vim') ~= '' then return nil end
+        return 'call ' .. fn .. ' is not defined'
+      end
+      local word = body:match('^([%w!%?/%-]+)')
+      if not word then return 'unparsed leaf body ' .. body end
+      if word:match('^&') then
+        -- `:&&` repeats the last :substitute; only `:&` is a real command name.
+        -- `cond and nil or x` always yields x in Lua, so branch explicitly.
+        if vim.fn.exists(':&') >= 1 then return nil end
+        return 'unresolved & form ' .. body
+      end
+      local base = word:gsub('[!?]$', ''):gsub('/$', '')
+      if base == 'e' then
+        local target = body:match('^e%s+(.+)$')
+        if target and (allow_missing_file[target] or vim.fn.filereadable(target) == 1) then return nil end
+        return ':e target is not readable: ' .. tostring(target)
+      end
+      -- >= 1 allows abbreviations such as `:vert` and `:windo`.
+      if vim.fn.exists(':' .. base) >= 1 then return nil end
+      return 'command :' .. base .. ' does not exist'
+    end
+    local leaves = {}
     local function walk(t, path)
       for k, v in pairs(t) do
         if type(v) == 'table' then
           if v.name then
             walk(v, path .. k)
+          elseif v[1] then
+            leaves[#leaves + 1] = { path = path .. k, cmd = tostring(v[1]) }
           else
-            local cmd = tostring(v[1])
-            if cmd:find('<Plug>', 1, true) then
-              local lhs = path .. k
-              local ok = vim.fn.maparg(cmd, 'n') ~= '' or vim.fn.maparg(cmd, 'x') ~= ''
-              if not ok and expected_lazy[lhs] ~= cmd then
-                missing[#missing + 1] = lhs .. '->' .. cmd
-              end
-            end
+            missing[#missing + 1] = path .. k .. ' is a malformed leaf (no name, no rhs)'
           end
         end
       end
     end
     walk(vim.g.which_key_map, '')
+    for _, leaf in ipairs(leaves) do
+      local reason = why(leaf.cmd)
+      if reason and expected_lazy[leaf.path] ~= leaf.cmd then
+        missing[#missing + 1] = leaf.path .. '->' .. leaf.cmd .. ' (' .. reason .. ')'
+      end
+    end
+    -- Leaf counts, so silent deletion fails even when every survivor resolves.
+    -- Read from lua/config/whichkey.lua today: T +terminal 8, a +actions 11,
+    -- d +debug 12, g +git 20, j +lsp 20, s +search 19, w +window 8.
+    local expected_counts = { T = 8, a = 11, d = 12, g = 20, j = 20, s = 19, w = 8 }
+    local function count(t)
+      local n = 0
+      for _, v in pairs(t) do
+        if type(v) == 'table' then n = n + (v.name and count(v) or 1) end
+      end
+      return n
+    end
+    local got = {}
+    for group, want in pairs(expected_counts) do
+      got[group] = count(vim.g.which_key_map[group] or {})
+      assert(got[group] == want,
+        'which-key group ' .. group .. ' must keep ' .. want .. ' leaves (got ' .. got[group] .. ')')
+    end
+    assert(#leaves == 118, 'which-key tree must keep 118 leaves (got ' .. #leaves .. ')')
     assert(#missing == 0,
-      'which-key <Plug> leaf(s) resolve to nothing: ' .. table.concat(missing, ', ') ..
+      'which-key leaf(s) resolve to nothing: ' .. table.concat(missing, ', ') ..
         ' -- add to expected_lazy with the reason if that plugin is intentionally lazy')
   end
 
@@ -539,3 +1083,18 @@ else
   assert(vim.fn.execute('messages') == '', 'a passing run must leave :messages empty')
   print('Lua configuration smoke tests passed')
 end
+
+-- Not covered here on purpose. Each needs a real terminal UI or a live service,
+-- and a headless assertion for them would be a lie rather than a guard:
+--   * TermOpen's `startinsert` and any Terminal-mode behaviour: a headless run
+--     has no TUI to switch into Insert mode, so only the map rhs is checked.
+--   * Select / Operator-pending behaviour beyond the existing maparg and
+--     `Vizt`/`<Bar>` checks; feeding keys in those modes needs the same
+--     cursor-state machinery a TUI provides.
+--   * VimEnter opening _machine_specific.lua: `--headless` never fires VimEnter.
+--   * fzf pickers (:Files, :Rg, :RG, :GGrep happy path) and the coc popup flows
+--     (<Tab>/<CR> completion, :Format/:Fold/:OR, CursorHold highlight): they
+--     need fzf's terminal UI or a started coc service.
+--   * CompileRunGcc branches for c/cpp/java/sh/html/markdown/tex/js/go: each
+--     needs a compiler/toolchain/browser, so only the python branch (and the
+--     unsupported-filetype notify path) are executed.
