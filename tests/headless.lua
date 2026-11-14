@@ -428,6 +428,80 @@ local function assertions()
     assert(vim.g.gpt_api_key == nil, 'gpt.setup must not run without ARK_API_KEY')
   end
 
+  -- (1) No surprise bare printable Normal-mode map. This repo's history has two
+  -- regressions of exactly this class: e3f8736 deliberately did NOT remap J/K/S/
+  -- <C-r>, and a later sweep added n <C-f> and n s without any test noticing.
+  -- Every lhs below is intentional; anything else is a shortcut change.
+  do
+    local expected = {
+      [' '] = true, ['-'] = true, ['%'] = true, ['&'] = true, ["'"] = true,
+      [';'] = true, ['B'] = true, ['H'] = true, ['J'] = true, ['K'] = true,
+      ['L'] = true, ['N'] = true, ['Q'] = true, ['S'] = true, ['U'] = true,
+      ['W'] = true, ['Y'] = true, ['`'] = true, ['j'] = true, ['k'] = true,
+      ['n'] = true, ['s'] = true, ['|'] = true,
+    }
+    local unexpected = {}
+    for _, m in ipairs(vim.api.nvim_get_keymap('n')) do
+      local lhs = m.lhs
+      if #lhs == 1 and not lhs:find('<', 1, true) and not expected[lhs] then
+        unexpected[#unexpected + 1] = lhs .. '=' .. (m.rhs or '')
+      end
+    end
+    assert(#unexpected == 0,
+      'unexpected bare Normal-mode map(s): ' .. table.concat(unexpected, ', ') ..
+        ' -- add to the table above if this shortcut change is intended')
+  end
+
+  -- (2) A .py buffer must still be syntax-highlighted as python. Guards the
+  -- class of drift that d06b771/24b9226 introduced (dead config silently
+  -- turning highlighting off) and the polyglot language bundles.
+  do
+    local f = vim.fn.tempname() .. '.py'
+    vim.fn.writefile({ 'import os', 'def f(x):', '    return x + 1' }, f)
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(f))
+    assert(vim.bo.filetype == 'python', 'the .py fixture must be detected as python')
+    assert(vim.b.current_syntax == 'python',
+      'a .py buffer must keep python syntax (got ' .. tostring(vim.b.current_syntax) .. ')')
+    assert(vim.fn.hlexists('pythonBuiltinObj') == 1, 'python syntax groups must be defined')
+    vim.cmd('silent! bwipeout! ' .. vim.fn.bufnr(f))
+    vim.fn.delete(f)
+  end
+
+  -- (3) Every <Plug> leaf in the which-key tree must resolve, or be listed here
+  -- with the reason. e3f8736 shipped \h -> E492 by trimming a plugin's on=
+  -- list without updating its <Plug> leaf; the suite only checked commands.
+  do
+    local expected_lazy = {
+      -- resolved by coc once its service starts (measured: appears ~1-3 s in)
+      ['as'] = '<Plug>(coc-translator-p)',
+      -- only defined inside a markdown buffer (markdown-preview is ft-lazy)
+      ['am'] = '<Plug>MarkdownPreviewToggle',
+    }
+    local missing = {}
+    local function walk(t, path)
+      for k, v in pairs(t) do
+        if type(v) == 'table' then
+          if v.name then
+            walk(v, path .. k)
+          else
+            local cmd = tostring(v[1])
+            if cmd:find('<Plug>', 1, true) then
+              local lhs = path .. k
+              local ok = vim.fn.maparg(cmd, 'n') ~= '' or vim.fn.maparg(cmd, 'x') ~= ''
+              if not ok and expected_lazy[lhs] ~= cmd then
+                missing[#missing + 1] = lhs .. '->' .. cmd
+              end
+            end
+          end
+        end
+      end
+    end
+    walk(vim.g.which_key_map, '')
+    assert(#missing == 0,
+      'which-key <Plug> leaf(s) resolve to nothing: ' .. table.concat(missing, ', ') ..
+        ' -- add to expected_lazy with the reason if that plugin is intentionally lazy')
+  end
+
   -- Copilot is lazy: the mapping must not reference a missing autoload function.
   do
     local m = vim.fn.maparg('<M-CR>', 'i', false, true)
