@@ -185,6 +185,27 @@ and `:PlugClean` behave normally.
 Copilot is lazily loaded (`on = 'Copilot'`), so no agent is spawned at startup.
 Run `:Copilot setup` (which loads the plugin) and activate the device.
 
+Suggestions are off until you enable them for the session: `g:copilot_enabled`
+is `false` and `g:copilot_no_tab_map` is `true` (Coc owns `<Tab>`), so the only
+accept key is `<M-CR>` in Insert mode. `:Copilot enable` turns completions on;
+`:Copilot disable` turns them off again; `:Copilot status` reports the state
+("Disabled globally by :Copilot disable" when off).
+
+The bundled agent (copilot.vim 1.38.0, `dist/language-server.js`, CommonJS:
+`require(` only, no `import`) could not start on this machine: node 22+ picks a
+bare `.js` file's module type from its *nearest* `package.json`, and the nearest
+one above `plugged/copilot.vim/dist/` is `~/package.json`, which declares
+`"type": "module"` (it belongs to `@hyperbrowser/agent`). Measured on node
+26.13.0 without a marker: the agent exits 1 with `ReferenceError: require is not
+defined in ES module scope` and `:Copilot status` reports "Process exited with
+status 1"; with the marker, `node dist/language-server.js --stdio` stays up and
+`:Copilot status` prints the enable state instead. `lua/config/plugin_settings.lua`
+therefore writes `plugged/copilot.vim/dist/package.json`
+(`{"type":"commonjs"}`) on startup when it is missing. That is a load fix only:
+it does not sign in or enable suggestions, and deleting `~/package.json`'s
+`"type"` field is not the alternative (it is there for that dependency), while
+`--experimental-default-type` no longer exists in node 26.
+
 #### vim-surround
 To add surround (`string` -> `"string"`):
 ```

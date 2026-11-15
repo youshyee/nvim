@@ -61,6 +61,36 @@ end
 g.copilot_enabled = false
 g.copilot_no_tab_map = true
 g.copilot_filetypes = { md = false, tex = false, csv = false }
+-- copilot.vim 1.38.0 (git 25f7397) ships `dist/language-server.js` as
+-- CommonJS: 44 `require(` calls, zero `import`. Node 22+ decides a bare `.js`
+-- file's module type from the *nearest* package.json, and the nearest one for
+-- `plugged/copilot.vim/dist/` used to be `~/package.json`, which declares
+-- `"type": "module"` (it is there for @hyperbrowser/agent). Measured on node
+-- 26.13.0: without a marker the agent exits 1 with
+--   ReferenceError: require is not defined in ES module scope, you can use import instead
+--   This file is being treated as an ES module because it has a '.js' file
+--   extension and '/home/youshyee/package.json' contains "type": "module".
+-- and `:Copilot status` then says "Copilot: Process exited with status 1".
+-- With the marker below, node starts the same file normally: `node
+-- dist/language-server.js --stdio` no longer exits 1 (it stays up speaking
+-- LSP), and `:Copilot status` prints the enable/disable state instead.
+-- `--experimental-default-type=commonjs` is gone in node 26 ("bad option"),
+-- and renaming to `.cjs` would miss the plugin's hard-coded
+-- `dist/language-server.js` path, so a package.json beside the agent is the
+-- only lever. That file is untracked in the plugin clone (PlugClean, or a
+-- reinstall, drops it), so re-assert it on startup when it is missing.
+-- Nothing here makes Copilot work without auth: `g:copilot_enabled` stays
+-- false, so the agent starts and reports "Disabled globally".
+local copilot_dist = vim.fn.stdpath('config') .. '/plugged/copilot.vim/dist'
+if
+  vim.fn.filereadable(copilot_dist .. '/language-server.js') == 1
+  and vim.fn.filereadable(copilot_dist .. '/package.json') == 0
+then
+  local ok_marker, marker_err = pcall(vim.fn.writefile, { '{"type":"commonjs"}' }, copilot_dist .. '/package.json')
+  if not ok_marker then
+    vim.notify('could not pin copilot dist package.json: ' .. tostring(marker_err), vim.log.levels.WARN)
+  end
+end
 -- Copilot is deferred (`on = 'Copilot'`), so `copilot#Accept()` does not exist
 -- until the plugin is loaded. A plain expr mapping to that function throws
 -- E117 on first use. This callback loads the plugin on first key press (the
