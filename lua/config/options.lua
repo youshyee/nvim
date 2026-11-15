@@ -74,8 +74,15 @@ opt.splitright = true
 opt.tabstop = 2
 opt.textwidth = 0
 opt.updatetime = 200
--- `slash` and `unix` are deprecated (always enabled); master's extra members were no-ops.
-opt.viewoptions = { 'cursor', 'folds' }
+-- Restored to master:general/settings.vim:59 (`viewoptions=cursor,folds,slash,unix`)
+-- verbatim. `slash` and `unix` are documented deprecated in Neovim 0.12
+-- (`:h 'viewoptions'`: "slash |deprecated| Always enabled. Uses `/` in
+-- filenames", "unix |deprecated| Always enabled. Uses `\n` line endings"), so
+-- they are redundant rather than merely no-ops, and :mkview with and without
+-- them produced byte-identical view files here (561 bytes, diff empty). Keeping
+-- master's string means the option value a script or `:set vop?` sees is
+-- unchanged.
+opt.viewoptions = { 'cursor', 'folds', 'slash', 'unix' }
 opt.virtualedit = 'block'
 opt.wrap = true
 opt.showtabline = 2

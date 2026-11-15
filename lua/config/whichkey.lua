@@ -35,8 +35,14 @@ vim.g.which_key_map = m
 vim.keymap.set('n', '<Space>', ":<c-u>WhichKey '<Space>'<CR>", { silent = true })
 vim.keymap.set('v', '<Space>', ":<c-u>WhichKeyVisual  '<Space>'<CR>", { silent = true })
 -- which_key#register is an autoload function: call it directly so the <Space>
--- description map is registered for both normal and visual mode.
-pcall(vim.fn['which_key#register'], '<Space>', m)
+-- description map is registered for both normal and visual mode. A bare pcall
+-- here hid a real failure: without the registration the <Space> mappings above
+-- still exist, so every leader press turns into E492 instead of opening the
+-- menu. Report the failure once instead of swallowing it.
+local ok_register, register_err = pcall(vim.fn['which_key#register'], '<Space>', m)
+if not ok_register then
+  vim.notify('which-key registration failed: ' .. tostring(register_err), vim.log.levels.WARN)
+end
 -- Same highlight links as the original config.
 vim.cmd([[
 highlight default link WhichKey          Operator

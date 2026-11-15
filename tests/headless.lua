@@ -82,6 +82,11 @@ local function assertions()
     vim.cmd('silent! bwipeout! ' .. buf)
   end
   assert(o.wildmode == 'longest:full,full' and o.sessionoptions:find('skiprtp') ~= nil)
+  -- master:general/settings.vim:59 had `viewoptions=cursor,folds,slash,unix`.
+  -- The two extra members are documented deprecated (always on), but the option
+  -- *value* is user-visible (`:set vop?`, scripts), so master's string is pinned.
+  assert(o.viewoptions == 'cursor,folds,slash,unix',
+    'viewoptions must match master verbatim (got ' .. vim.inspect(o.viewoptions) .. ')')
   local fo = vim.opt_global.formatoptions:get()
   -- Mapping timeouts must match master:general/settings.vim:38 (`set notimeout`)
   -- and :54 (`set ttimeoutlen=0`). 'timeout' being off is the part that matters:
@@ -295,8 +300,13 @@ local function assertions()
   -- hunk#preview returns early while the buffer's repo path is still the async
   -- placeholder, and only the plugin's own BufEnter autocmd fills that in.
   -- Measured in a TUI (tmux 200x50, live config): with `on=` the first `\h`
-  -- left 1 window and the second opened the preview; eager, the first press
-  -- opens it. Cost measured at 0.86 ms self (median of 9 startuptime runs).
+  -- left 1 window. Eager loading removes the shim half of that delay (one
+  -- keypress does load+run), but the async repo-path half remains: pressing `\h`
+  -- in the same event-loop tick as the buffer read still no-ops (measured
+  -- headless: 0 ms -> 1 window, >= 2 ms -> preview), on master too. The TUI
+  -- first press opens the preview because real keypresses are always later than
+  -- the repo probe; that is what the probe below pins. Cost measured at
+  -- 0.86 ms self (median of 9 startuptime runs).
   do
     assert(vim.g.plugs['vim-gitgutter'] and vim.g.plugs['vim-gitgutter'].on == nil,
       'vim-gitgutter must not be deferred: a lazy load makes the first \\h a no-op')

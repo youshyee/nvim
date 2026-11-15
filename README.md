@@ -34,6 +34,14 @@ raised `E519: Option not supported: noshellslash` on Neovim 0.12/Linux),
 and the providers configured here could not work under CoC) and seven inert
 `plugged/` directories that were never declared.
 
+Removed shortcuts: the Vimscript branch mapped `\p` → `:XTabInfo` (`noremap`, so
+Normal/Visual/Select/Operator-pending) for vim-xtabline. vim-xtabline was never
+declared in this Lua config, so `\p` no longer exists here. Nothing working was
+lost: on the Vimscript branch the command itself was already missing (`:XTabInfo`
+was not defined, `E492: Not an editor command: XTabInfo`, measured with the
+plugin dir removed). If xtabline is wanted back, add the repo to
+`lua/config/plugins.lua` and restore the mapping.
+
 The generated `_machine_specific.lua` file holds machine-dependent settings: the
 Python 3 provider and the Markdown browser. `init.lua` copies
 `default_configs/_machine_specific_default.lua` to it **once**, on the first run —

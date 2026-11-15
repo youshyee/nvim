@@ -1,12 +1,5 @@
 -- Setup for Lua-native plugins and remaining legacy plugin globals.
 local g = vim.g
-local function dependency_warning(command, feature)
-  if vim.fn.exists(':' .. command) ~= 2 then
-    vim.notify(feature .. ' is unavailable. Run :PlugInstall and check its external dependency.', vim.log.levels.WARN)
-    return false
-  end
-  return true
-end
 
 vim.api.nvim_create_user_command('ConfigHealth', function()
   local items = {
@@ -28,7 +21,12 @@ if gpt_ok then
   -- real key; without one the plugin simply stays unconfigured and silent.
   local api_key = vim.env.ARK_API_KEY
   if type(api_key) == 'string' and api_key ~= '' then
-    pcall(gpt.setup, { api_key = api_key })
+    -- A failing setup used to be swallowed by a bare pcall: an invalid key left
+    -- gpt unconfigured with no hint at all. Report it once instead.
+    local ok_setup, err = pcall(gpt.setup, { api_key = api_key })
+    if not ok_setup then
+      vim.notify('gpt.nvim setup failed: ' .. tostring(err), vim.log.levels.WARN)
+    end
   end
   local function gmap(mode, lhs, name, opts)
     if type(gpt[name]) == 'function' then vim.keymap.set(mode, lhs, gpt[name], opts) end

@@ -69,8 +69,16 @@ g.copilot_filetypes = { md = false, tex = false, csv = false }
 local function copilot_accept()
   local ok, result = pcall(vim.fn['copilot#Accept'], '')
   if not ok and vim.fn.exists('*copilot#Accept') == 0 then
-    pcall(vim.fn['plug#load'], 'copilot.vim')
-    ok, result = pcall(vim.fn['copilot#Accept'], '')
+    -- `plug#load` was itself pcall'ed and its failure discarded: when the plugin
+    -- is missing from `plugged/` every <M-CR> silently inserted a literal key.
+    -- Report the load failure once, then fall back to the literal key.
+    local loaded = pcall(vim.fn['plug#load'], 'copilot.vim')
+    if not loaded then
+      vim.notify('Copilot is not installed/loadable: run :PlugInstall (copilot.vim)',
+        vim.log.levels.WARN)
+    else
+      ok, result = pcall(vim.fn['copilot#Accept'], '')
+    end
   end
   if ok and type(result) == 'string' then
     return result
