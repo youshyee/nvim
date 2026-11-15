@@ -80,7 +80,10 @@ opt.virtualedit = 'block'
 opt.wrap = true
 opt.showtabline = 2
 opt.termguicolors = true
-opt.confirm = true
+-- 'confirm' is left at its default (off), as on master: `Q` (`:q`) and `:qa`
+-- must raise E37 on a modified buffer instead of stopping at an interactive
+-- prompt. master:general/settings.vim never set it, and the prompt changes what
+-- the owner's `Q` shortcut does.
 opt.jumpoptions = 'view'
 opt.wildmode = 'longest:full,full'
 opt.undolevels = 10000

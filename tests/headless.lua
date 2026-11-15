@@ -62,7 +62,25 @@ local function assertions()
   end
   assert(vim.opt_global.tabstop:get() == 2 and vim.opt_global.shiftwidth:get() == 2 and not vim.opt_global.expandtab:get())
   assert(o.foldmethod == 'indent' and o.foldlevel == 99 and (o.updatetime == 1 or o.updatetime == 200 or o.updatetime == 300))
-  assert(o.confirm and o.autoread and o.jumpoptions == 'view' and o.undolevels == 10000)
+  assert(not o.confirm and o.autoread and o.jumpoptions == 'view' and o.undolevels == 10000,
+    "'confirm' must stay off like master: a dirty-buffer quit has to fail with E37, not prompt")
+  do
+    -- Behaviour, not just the option value: `:q` on a modified buffer must raise
+    -- E37 and leave the buffer loaded and modified. With 'confirm' on it printed
+    -- "Save changes to …?" and waited instead (measured on a dirty buffer in a
+    -- TUI), which is a different outcome for the same `Q` mapping.
+    local buf = vim.api.nvim_create_buf(true, false)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { 'dirty' })
+    vim.api.nvim_set_current_buf(buf)
+    local ok, err = pcall(vim.cmd, 'q')
+    assert(not ok, ':q on a modified buffer must fail (got ok)')
+    assert(tostring(err):find('E37', 1, true) ~= nil,
+      ':q on a modified buffer must raise E37 (got ' .. tostring(err) .. ')')
+    assert(vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].modified,
+      'a failed :q must leave the buffer loaded and modified')
+    vim.cmd('silent! enew!')
+    vim.cmd('silent! bwipeout! ' .. buf)
+  end
   assert(o.wildmode == 'longest:full,full' and o.sessionoptions:find('skiprtp') ~= nil)
   local fo = vim.opt_global.formatoptions:get()
   -- Mapping timeouts must match master:general/settings.vim:38 (`set notimeout`)
