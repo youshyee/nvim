@@ -121,12 +121,18 @@ and `:PlugClean` behave normally.
   active UltiSnips snippet the buffer-local jump maps take over instead.
   Copilot is disabled by default; it now stays unloaded until you run
   `:Copilot setup` (or any `:Copilot` command), so no agent is spawned at startup.
-- Key-timeout settings intentionally differ from the Vimscript branch, which had
-  `set notimeout` + `ttimeoutlen=0`; this tree keeps `timeoutlen=500` and
-  `ttimeoutlen=50`. The only observable difference is a synthetic `ESC` followed
-  by a digit typed more than ~50 ms apart (mapped keys would then be taken as
-  separate presses); real terminals deliver such a pair within one key event, and
-  no mappable single-key is involved, so this is not a shortcut change.
+- Mapping timeouts now match the Vimscript branch exactly: `notimeout` +
+  `ttimeout` + `ttimeoutlen=0`, with `timeoutlen=500` kept for the value which-key
+  documents. The previous version of this tree had `timeout` on with
+  `timeoutlen=500` and `ttimeoutlen=50`, and that was **not** invisible: once
+  `timeout` is on, a lone first key of a multi-key mapping (`z` of `zz`/`zx`/`z/`/
+  `z;`, `<Space>` of the leader tree) is held only `timeoutlen` ms, after which it
+  is executed on its own and the mapping can no longer complete. Measured in a TUI
+  on a `<++>` marker line: `z`, 1.5 s pause, `z` left the marker untouched under
+  the old settings and deleted it under `notimeout` (and on the Vimscript branch).
+  Consequence for the owner: multi-key mappings must be typed within `timeoutlen`
+  on master too — a slow `z`…`z` always splits there — but the split now has the
+  same timing as master instead of a tighter, different one.
 - `<C-h>/<C-j>/<C-k>/<C-l>` navigate windows in Normal mode. In a terminal,
   the same keys leave terminal mode and navigate. Insert `<C-h>` also leaves
   Insert mode and navigates (Vimscript-branch parity); a plugin's buffer-local

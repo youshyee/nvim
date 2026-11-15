@@ -42,11 +42,19 @@ opt.list = true
 opt.listchars = { tab = '| ', trail = '▫' }
 opt.expandtab = false
 opt.showmode = false
--- A finite mapping timeout is required for leader sequences and which-key.
-opt.timeout = true
+-- Mapping timeouts match master:general/settings.vim:38 (`set notimeout`) and
+-- :54 (`set ttimeoutlen=0`). 'timeout' off means a lone first key of a multi-key
+-- mapping (`z` of `zz`/`zx`/`z/`/`z;`, `<Space>` of the leader tree) waits for
+-- the next key for as long as it takes, so a slow two-key sequence still fires
+-- the mapping. With 'timeout' on and 'timeoutlen' 500 it did not: measured in a
+-- TUI, `z` + 1.5 s + `z` left the `<++>` marker in place (the lone `z` was
+-- discarded) while master deleted it, and the same split hit every multi-key
+-- mapping. 'ttimeout' stays on with 'ttimeoutlen' 0, also as on master, so
+-- <Esc> is processed immediately instead of being held as a possible prefix.
+opt.timeout = false
 opt.timeoutlen = 500
 opt.ttimeout = true
-opt.ttimeoutlen = 50
+opt.ttimeoutlen = 0
 opt.number = true
 opt.pumheight = 10
 opt.relativenumber = true

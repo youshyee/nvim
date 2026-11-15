@@ -65,8 +65,18 @@ local function assertions()
   assert(o.confirm and o.autoread and o.jumpoptions == 'view' and o.undolevels == 10000)
   assert(o.wildmode == 'longest:full,full' and o.sessionoptions:find('skiprtp') ~= nil)
   local fo = vim.opt_global.formatoptions:get()
-  assert(vim.opt_global.timeout:get() and vim.opt_global.timeoutlen:get() == 500)
-  assert(vim.opt_global.ttimeout:get() and vim.opt_global.ttimeoutlen:get() == 50)
+  -- Mapping timeouts must match master:general/settings.vim:38 (`set notimeout`)
+  -- and :54 (`set ttimeoutlen=0`). 'timeout' being off is the part that matters:
+  -- with it on, a multi-key mapping whose second key arrives later than
+  -- 'timeoutlen' is silently split (`z` + 1.5 s + `z` on a `<++>` line left the
+  -- marker in place; measured in a TUI). 'timeoutlen' is kept at 500 because
+  -- which-key documents that value; it is inert while 'timeout' is off for
+  -- mappings and only bounds ambiguous-prefix resolution.
+  assert(not vim.opt_global.timeout:get(),
+    "'timeout' must be off (master: set notimeout) so a slow multi-key mapping still completes")
+  assert(vim.opt_global.timeoutlen:get() == 500, 'timeoutlen must stay at which-key\'s documented 500')
+  assert(vim.opt_global.ttimeout:get() and vim.opt_global.ttimeoutlen:get() == 0,
+    'ttimeoutlen must be 0 like master, so <Esc> is not held as a mapping prefix')
   -- formatoptions must match master's LIVE value, `tcqj`. master had
   -- `set formatoptions-=cro` but `-=` is ATOMIC: a flag is removed only when every
   -- letter of the list is present, and `r`/`o` are absent from the default `tcqj`,
