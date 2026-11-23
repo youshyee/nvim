@@ -23,7 +23,7 @@ snippet torchmodel "the model for torch"
 class ${1:Modulename}(torch.nn.Module):
 	def __init__(self,${2:Args}):
 		super($1,self).__init__()
-                self.${3:xxx} = $3
+		self.${3:xxx} = $3
 	def forward(self,):
 		$0
 endsnippet

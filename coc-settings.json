@@ -3,12 +3,13 @@
 	"suggest.noselect": true,
 	"suggest.enablePreselect": false,
 	"suggest.triggerAfterInsertEnter": false,
-	"suggest.timeout": 5000,
+	"suggest.timeout": 2000,
 	"suggest.enablePreview": true,
 	"suggest.floatEnable": true,
+	"suggest.floatConfig": { "border": true, "rounded": true },
 	"suggest.detailField": "preview",
 	"suggest.snippetIndicator": "",
-	"suggest.triggerCompletionWait": 100,
+	"suggest.triggerCompletionWait": 50,
 	"suggest.echodocSupport": true,
 	"suggest.completionItemKindLabels": {
 		"class": "\uf0e8",
@@ -43,10 +44,12 @@
 	"diagnostic.hintSign": "ஐ",
 	"diagnostic.displayByAle": false,
 	"diagnostic.refreshOnInsertMode": false,
-	"diagnostic.checkCurrentLine": false,
+	"diagnostic.checkCurrentLine": true,
+	"diagnostic.floatConfig": { "border": true, "rounded": true },
 	"diagnostic.virtualTextPrefix": " ❯❯❯ ",
 	"diagnostic.virtualText": true,
 	"diagnostic.messageTarget": "echo",
+	"hover.floatConfig": { "border": true, "rounded": true },
 	"codeLens.enable": false,
 	//list
 	"list.previewHighlightGroup": "Statement",
@@ -59,6 +62,7 @@
 		// "python"
 	"yaml.format.enable": true,
 	"signature.target": "float",
+	"signature.floatConfig": { "border": true, "rounded": true },
 	"yank.enableCompletion": false,
 	"prettier.eslintIntegration": true,
 
@@ -105,12 +109,13 @@
 		"~/.config/nvim/UltiSnips",
 		"~/.config/nvim/plugged/vim-snippets/UltiSnips"
 	],
+	// coc-sh in coc_global_extensions already manages bash-language-server;
+	// declare clangd here since it is installed locally on PATH.
 	"languageserver": {
-		"bash": {
-			"command": "bash-language-server",
-			"args": ["start"],
-			"filetypes": ["sh"],
-			"ignoredRootPaths": [""]
+		"clangd": {
+			"command": "clangd",
+			"rootPatterns": ["compile_flags.txt", "compile_commands.json", ".git/"],
+			"filetypes": ["c", "cpp", "objc", "objcpp"]
 		}
 	}
 }

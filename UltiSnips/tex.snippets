@@ -57,7 +57,7 @@ snippet fig "Figure environment" bi
 \begin{figure}[ht]
 	\centering
 	\includegraphics[width=1\textwidth]{${1}}
-	\caption{\footnotesize{textbf{$0}}}
+	\caption{\footnotesize{\textbf{$0}}}
 	\label{fig:${1}}
 \end{figure}
 endsnippet
@@ -208,7 +208,7 @@ snippet tabmini "mini table template" b
 \end{table*}
 endsnippet
 
-snippet tikzhead "the basic import for pytorch" b
+snippet tikzhead "standalone tikz header" b
 \documentclass[tikz]{standalone}
 \usepackage[latin1]{inputenc}
 \usepackage{tikz}

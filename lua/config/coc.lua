@@ -34,9 +34,13 @@ map('i', '<CR>', 'v:lua.CocCR()', { expr = true })
 
 _G.Show_documentation = function()
   if vim.tbl_contains({ 'vim', 'help' }, vim.bo.filetype) then
-    vim.cmd('help ' .. vim.fn.expand('<cword>'))
+    local word = vim.fn.expand('<cword>')
+    local ok, err = pcall(vim.cmd, 'help ' .. word)
+    if not ok then
+      vim.notify('No help entry for ' .. word .. ': ' .. tostring(err), vim.log.levels.WARN)
+    end
   else
-    vim.fn['CocAction']('doHover')
+    pcall(vim.fn['CocAction'], 'doHover')
   end
 end
 
@@ -48,13 +52,27 @@ map('n', '<C-c>', '<Cmd>CocCommand<CR>')
 map({ 'x', 'o' }, 'if', '<Plug>(coc-funcobj-i)', { remap = true })
 map({ 'x', 'o' }, 'af', '<Plug>(coc-funcobj-a)', { remap = true })
 
-vim.api.nvim_create_user_command('Format', function() vim.fn['CocAction']('format') end, {})
-vim.api.nvim_create_user_command('Fold', function(opts) vim.fn['CocAction']('fold', unpack(opts.fargs)) end, { nargs = '?' })
-vim.api.nvim_create_user_command('OR', function() vim.fn['CocAction']('runCommand', 'editor.action.organizeImport') end, {})
+vim.api.nvim_create_user_command('Format', function()
+  local ok, err = pcall(vim.fn['CocAction'], 'format')
+  if not ok then vim.notify('CoC Format failed: ' .. tostring(err), vim.log.levels.WARN) end
+end, {})
+vim.api.nvim_create_user_command('Fold', function(opts)
+  local ok, err = pcall(vim.fn['CocAction'], 'fold', unpack(opts.fargs))
+  if not ok then vim.notify('CoC Fold failed: ' .. tostring(err), vim.log.levels.WARN) end
+end, { nargs = '?' })
+vim.api.nvim_create_user_command('OR', function()
+  local ok, err = pcall(vim.fn['CocAction'], 'runCommand', 'editor.action.organizeImport')
+  if not ok then vim.notify('CoC OrganizeImport failed: ' .. tostring(err), vim.log.levels.WARN) end
+end, {})
 local coc_group = vim.api.nvim_create_augroup('youshyee_coc', { clear = true })
 vim.api.nvim_create_autocmd('CursorHold', {
   group = coc_group,
-  callback = function() pcall(vim.fn['CocActionAsync'], 'highlight') end,
+  callback = function()
+    if vim.bo.buftype ~= '' or vim.b.large_file then
+      return
+    end
+    pcall(vim.fn['CocActionAsync'], 'highlight')
+  end,
 })
 g.snips_author = 'Xinyu Yang'
 -- The previous `vim.opt.statusline:prepend("%{coc#status()}…")` was dead code:

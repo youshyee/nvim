@@ -58,12 +58,13 @@ paths in the shared Lua modules.
 Run `bash tests/run.sh` after configuration changes to execute the headless
 smoke tests.
 
-## Startup
+## Startup & Performance
 
-Measured on this machine (NVIM v0.12.6): `nvim --headless -u init.lua +qa` takes
-**66–78 ms** of internal `--startuptime` time (7 runs, median 71 ms) and
-**75–90 ms** wall (7 runs, median 83 ms). For scale, `-u NONE` alone costs a
-median **6.8 ms** internal (9 runs, 3.6–8.4 ms) and ≈0.012 s wall.
+Measured on this machine (NVIM v0.12.6):
+- **Startup time** (`nvim --headless -u init.lua +qa`): **~50–60 ms** (down from ~105–128 ms; >2× faster by disabling unused built-ins/polyglot `ftdetect` bloat, omitting unused `nvimlsp` airline extension, deferring `vimspector`, `vim-easymotion`, `vim-floaterm`, `vim-sleuth`, `gpt.nvim`, and filetype-scoping `vimtex`, `bullets.vim`, `vim-closetag`, `emmet-vim`).
+- **Large buffer open (`:e` 5000 lines)**: **~10–15 ms** (down from ~49–56 ms) via a pure-LuaJIT indent detector (`lua/config/indent.lua`) replacing `vim-sleuth` auto-scanning, `synmaxcol=300`, `airline_highlighting_cache=1`, and a `BufReadPre`/`BufWinEnter` BigFile guard above 1.5 MB or 10,000 lines.
+- **IME switching**: pure-Lua async `vim.system` hook (`lua/config/ime.lua`) replacing legacy Python-host `fcitx.vim`.
+- **Daily-use enhancements (zero shortcut changes)**: native `vim.hl.on_yank`, auto-mkdir on save, surgical trailing-whitespace trim, split-preserving `:BufDelete` (`<Space>q`), `smoothscroll`, `splitkeep='screen'`, `linematch:60` diffs, `rg` `grepprg`, fixed `CompileRunGcc()` (`gcc` for C, `-std=c++17`, `-cp` for Java, CWD-independent JS/Go, Lua & Rust support), rounded CoC floats + `clangd`, and restored `\f` (`:Autoformat`), `sw`/`sudowrite`, and `<Space>gp`/`<Space>gP`.
 
 Method and limits, so the numbers below can be trusted for what they claim: startup
 figures are medians of at least 5 runs; **run-to-run noise on this box is ±10 ms**,

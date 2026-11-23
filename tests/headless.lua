@@ -112,7 +112,7 @@ local function assertions()
   -- A bare count cannot detect a swap. Pin the membership instead.
   local plugin_names = {
     'antovim', 'auto-pairs', 'bclose.vim', 'bullets.vim', 'coc.nvim', 'colorschemes',
-    'copilot.vim', 'emmet-vim', 'fcitx.vim', 'fzf', 'fzf.vim', 'goyo.vim', 'gpt.nvim',
+    'copilot.vim', 'emmet-vim', 'fzf', 'fzf.vim', 'goyo.vim', 'gpt.nvim',
     'gruvbox', 'markdown-preview.nvim', 'molokai', 'rainbow', 'ranger.vim', 'suda.vim',
     'tabular', 'tcomment_vim', 'tokyonight.nvim', 'ultisnips', 'undotree', 'vim-airline',
     'vim-autoformat', 'vim-bookmarks', 'vim-closetag', 'vim-deus', 'vim-devicons',
@@ -336,9 +336,28 @@ local function assertions()
     -- The behaviour probe (errmsg left clean after a toggle) lives at the end of
     -- the file, after the bare-map guard has inspected the startup map set.
   end
-  for _, name in ipairs({ 'goyo.vim', 'undotree', 'vim-maximizer', 'tcomment_vim', 'tabular', 'vim-autoformat', 'copilot.vim', 'suda.vim' }) do
+  for _, name in ipairs({
+    'goyo.vim', 'undotree', 'vim-maximizer', 'tcomment_vim', 'tabular',
+    'vim-autoformat', 'copilot.vim', 'suda.vim', 'vimspector',
+    'vim-easymotion', 'vim-floaterm', 'vim-sleuth',
+  }) do
     assert(vim.g.plugs[name] and vim.g.plugs[name].on ~= nil, name .. ' should be deferred')
   end
+  for _, name in ipairs({
+    'emmet-vim', 'vim-closetag', 'bullets.vim', 'vimtex',
+    'markdown-preview.nvim', 'vim-markdown-toc',
+  }) do
+    assert(vim.g.plugs[name] and vim.g.plugs[name]['for'] ~= nil, name .. ' should be ft-deferred')
+  end
+  assert(vim.g.loaded_vimpector == nil, 'vimspector must stay unloaded at startup')
+  assert(vim.fn.exists(':VimspectorCall') == 2, ':VimspectorCall bridge must exist')
+  for _, key in ipairs({ '<F1>', '<F2>', '<F3>', '<F4>' }) do
+    assert(rhs('n', key) ~= nil and rhs('t', key) ~= nil, 'floaterm key ' .. key .. ' must be mapped in n and t modes')
+  end
+  for _, mode in ipairs({ 'n', 'x', 'o' }) do
+    assert(rhs(mode, "'") == '<Plug>(easymotion-bd-f)', "easymotion ' map in mode " .. mode)
+  end
+  assert(vim.fn.maparg('<Plug>(easymotion-bd-f)', 'n') ~= '', 'easymotion <Plug> shim must exist at startup')
   -- vim-eunuch must stay eager: its plugin file installs the insert <CR>
   -- wrapper that expands a "#!" shebang into the interpreter (7ccb6ef parity).
   assert(vim.g.plugs['vim-eunuch'] and vim.g.plugs['vim-eunuch'].on == nil,
@@ -906,18 +925,9 @@ local function assertions()
     assert(notified[2] == vim.log.levels.WARN, ':GGrep warns')
   end
 
-  -- gpt must stay unconfigured (and silent) without an API key.
-  -- gpt.setup prints a nag (into :messages) when it runs without a key, so the
-  -- snapshot taken at suite start is the only place the gate is observable:
-  -- vim.g.gpt_api_key is nil either way.
-  if vim.env.ARK_API_KEY == nil or vim.env.ARK_API_KEY == '' then
-    assert(vim.g.gpt_api_key == nil,
-      'gpt must not be configured without ARK_API_KEY (got api_key ' .. tostring(vim.g.gpt_api_key) .. ')')
-
-  else
-    assert(vim.g.gpt_api_key == vim.env.ARK_API_KEY,
-      'gpt.setup must run when ARK_API_KEY is set (got ' .. tostring(vim.g.gpt_api_key) .. ')')
-  end
+  -- gpt.nvim must stay unloaded at startup (loaded lazily on first key press).
+  assert(package.loaded.gpt == nil, 'gpt module must stay unloaded at startup')
+  assert(vim.g.gpt_api_key == nil, 'gpt_api_key must not be set eagerly at startup')
 
   -- (1) No surprise bare printable Normal-mode map. This repo's history has two
   -- regressions of exactly this class: e3f8736 deliberately did NOT remap J/K/S/
@@ -1104,8 +1114,8 @@ local function assertions()
     end
     -- Leaf counts, so silent deletion fails even when every survivor resolves.
     -- Read from lua/config/whichkey.lua today: T +terminal 8, a +actions 11,
-    -- d +debug 12, g +git 20, j +lsp 20, s +search 19, w +window 8.
-    local expected_counts = { T = 8, a = 11, d = 12, g = 20, j = 20, s = 19, w = 8 }
+    -- d +debug 12, g +git 22, j +lsp 20, s +search 19, w +window 8.
+    local expected_counts = { T = 8, a = 11, d = 12, g = 22, j = 20, s = 19, w = 8 }
     local function count(t)
       local n = 0
       for _, v in pairs(t) do
@@ -1119,7 +1129,7 @@ local function assertions()
       assert(got[group] == want,
         'which-key group ' .. group .. ' must keep ' .. want .. ' leaves (got ' .. got[group] .. ')')
     end
-    assert(#leaves == 118, 'which-key tree must keep 118 leaves (got ' .. #leaves .. ')')
+    assert(#leaves == 120, 'which-key tree must keep 120 leaves (got ' .. #leaves .. ')')
     assert(#missing == 0,
       'which-key leaf(s) resolve to nothing: ' .. table.concat(missing, ', ') ..
         ' -- add to expected_lazy with the reason if that plugin is intentionally lazy')
@@ -1217,6 +1227,77 @@ local function assertions()
     local ok, result = pcall(m.callback)
     assert(ok, '<M-CR> callback must never throw E117')
     assert(type(result) == 'string', '<M-CR> callback must return a string')
+  end
+
+  -- (5) Performance & modern Neovim 0.12 improvements.
+  do
+    assert(vim.g.loaded_netrw == 1 and vim.g.loaded_netrwPlugin == 1, 'netrw must stay disabled')
+    assert(vim.g.airline_highlighting_cache == 1, 'airline highlight cache must be enabled')
+    assert(not vim.tbl_contains(vim.g.airline_extensions, 'nvimlsp'), 'unused airline nvimlsp extension must be omitted')
+    assert(type(vim.g.polyglot_disabled) == 'table'
+        and vim.tbl_contains(vim.g.polyglot_disabled, 'autoindent')
+        and vim.tbl_contains(vim.g.polyglot_disabled, 'sensible')
+        and vim.tbl_contains(vim.g.polyglot_disabled, 'ftdetect'),
+      'polyglot must disable autoindent/sensible/ftdetect')
+    assert(#vim.api.nvim_get_autocmds({ event = 'BufRead' }) < 500,
+      'BufRead autocmds must stay trimmed (<500), got ' .. #vim.api.nvim_get_autocmds({ event = 'BufRead' }))
+    assert(vim.o.synmaxcol == 300 and vim.o.smoothscroll == true and vim.o.splitkeep == 'screen',
+      'modern editor options must be set')
+    assert(rhs('n', '\\f') == '<Cmd>Autoformat<CR>', 'restored \\f -> :Autoformat map')
+
+    -- Pure-Lua indent detection on 4-space Python and tab-indented C/Go.
+    local py4 = vim.fn.tempname() .. '_4sp.py'
+    vim.fn.writefile({ 'def foo():', '    x = 1', '    if x:', '        return x' }, py4)
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(py4))
+    assert(vim.bo.expandtab == true and vim.bo.shiftwidth == 4 and vim.bo.tabstop == 4,
+      'indent detector must detect 4-space python (got et=' .. tostring(vim.bo.expandtab) .. ' sw=' .. vim.bo.shiftwidth .. ')')
+    vim.cmd('silent! bwipeout! ' .. vim.api.nvim_get_current_buf())
+    vim.fn.delete(py4)
+
+    local tabf = vim.fn.tempname() .. '_tabs.c'
+    vim.fn.writefile({ 'int main(void) {', '\tint a = 1;', '\tif (a) {', '\t\treturn 0;', '\t}', '}' }, tabf)
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(tabf))
+    assert(vim.bo.expandtab == false, 'indent detector must detect hard tabs')
+    vim.cmd('silent! bwipeout! ' .. vim.api.nvim_get_current_buf())
+    vim.fn.delete(tabf)
+
+    -- Auto-mkdir on save + surgical whitespace trim.
+    local nested_dir = vim.fn.tempname() .. '_dir'
+    local nested_file = nested_dir .. '/sub/file.txt'
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(nested_file))
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'clean', 'trailing   ' })
+    vim.cmd('silent write')
+    assert(vim.fn.filereadable(nested_file) == 1, 'BufWritePre must auto-create parent directories')
+    assert(vim.deep_equal(vim.api.nvim_buf_get_lines(0, 0, -1, false), { 'clean', 'trailing' }),
+      'BufWritePre must trim trailing whitespace surgically')
+    vim.cmd('silent! bwipeout! ' .. vim.api.nvim_get_current_buf())
+    vim.fn.delete(nested_dir, 'rf')
+
+    -- :BufDelete must preserve split windows.
+    local b1 = vim.api.nvim_create_buf(true, false)
+    local b2 = vim.api.nvim_create_buf(true, false)
+    vim.api.nvim_set_current_buf(b1)
+    vim.cmd('vsplit')
+    vim.api.nvim_set_current_buf(b2)
+    local wins_before = #vim.api.nvim_list_wins()
+    vim.cmd('BufDelete')
+    assert(#vim.api.nvim_list_wins() == wins_before, ':BufDelete must keep split windows open')
+    assert(not vim.api.nvim_buf_is_valid(b2), ':BufDelete must delete the target buffer')
+    vim.cmd('silent! only')
+    pcall(vim.api.nvim_buf_delete, b1, { force = true })
+
+    -- BigFile guard (> 10,000 lines) disables heavy features.
+    local huge = vim.fn.tempname() .. '_huge.py'
+    local hlines = {}
+    for i = 1, 10050 do hlines[i] = 'x = ' .. i end
+    vim.fn.writefile(hlines, huge)
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(huge))
+    assert(vim.b.large_file == true, 'large_file flag must be set >10k lines')
+    assert(vim.bo.swapfile == false and vim.bo.undofile == false, 'swapfile/undofile off on large files')
+    assert(vim.b.coc_enabled == 0 and vim.b.rainbow_active == 0 and vim.wo.cursorline == false,
+      'coc/rainbow/cursorline must be off on large files')
+    vim.cmd('silent! bwipeout! ' .. vim.api.nvim_get_current_buf())
+    vim.fn.delete(huge)
   end
 end
 

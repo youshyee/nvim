@@ -12,15 +12,9 @@ local plugmap = function(mode, lhs, rhs, opts)
 end
 
 -- Plugin options previously sourced from plugconfig/*.vim.
--- Moving this pin before plug#end() was measured and does NOT reduce the theme
--- load: vim-airline's own plugin dereferences `g:airline#themes#<name>#palette`
--- (autoload load #1) and then `:runtime`s the same file inside switch_theme
--- (load #2). Dropping the pin entirely does give a single load (airline picks
--- the theme matching g:colors_name), but that is an unrequested behaviour change.
-g.airline_theme = 'gruvbox'
-g.airline_powerline_fonts = 1
--- Whitelist trims unused extension loading.
-g.airline_extensions = { 'branch', 'hunks', 'fugitiveline', 'tabline', 'whitespace', 'wordcount', 'coc', 'nvimlsp', 'vimtex', 'bookmark' }
+-- Core airline_theme, airline_powerline_fonts, and airline_extensions are set
+-- before plug#end() in lua/config/plugins.lua so airline initializes once with
+-- the final settings.
 g.airline_section_x = '%{ScrollStatus()} '
 local ok, value = pcall(vim.fn['airline#section#create_right'], { 'filetype' })
 if ok then g.airline_section_y = value end
@@ -137,6 +131,68 @@ g.floaterm_width = 0.8
 g.floaterm_height = 0.8
 g.floaterm_wintitle = 0
 g.floaterm_autoclose = 1
+-- Explicit <F1>-<F4> maps trigger the lazy-loaded vim-floaterm command shims
+-- on first keypress in both Normal and Terminal modes.
+for key, command in pairs({
+  ['<F1>'] = 'FloatermToggle',
+  ['<F2>'] = 'FloatermNext',
+  ['<F3>'] = 'FloatermPrev',
+  ['<F4>'] = 'FloatermNew',
+}) do
+  map('n', key, ':' .. command .. '<CR>', { silent = true, desc = command })
+  map('t', key, '<C-\\><C-n>:' .. command .. '<CR>', { silent = true, desc = command })
+end
+
+-- Lazy-load bridge for vimspector functions invoked from which-key.
+vim.api.nvim_create_user_command('VimspectorCall', function(opts)
+  if vim.g.loaded_vimpector ~= 1 then
+    local ok_load, err = pcall(vim.fn['plug#load'], 'vimspector')
+    if not ok_load then
+      vim.notify('Failed to load vimspector: ' .. tostring(err), vim.log.levels.ERROR)
+      return
+    end
+  end
+  local fn_name = 'vimspector#' .. opts.args
+  local ok_call, call_err = pcall(vim.fn[fn_name])
+  if not ok_call then
+    vim.notify('vimspector#' .. opts.args .. ' failed: ' .. tostring(call_err), vim.log.levels.ERROR)
+  end
+end, { nargs = 1, desc = 'Lazy-load vimspector and call vimspector#<fn>()' })
+
+-- Smart split-preserving buffer delete (replaces raw :bdelete in <Space>q).
+vim.api.nvim_create_user_command('BufDelete', function(opts)
+  local target = vim.api.nvim_get_current_buf()
+  if not opts.bang and vim.bo[target].modified then
+    vim.notify(string.format('E89: No write since last change for buffer %d (add ! to override)', target), vim.log.levels.ERROR)
+    return
+  end
+
+  local wins = vim.fn.win_findbuf(target)
+  if #wins > 0 then
+    local replacement = nil
+    local alt = vim.fn.bufnr('#')
+    if alt > 0 and alt ~= target and vim.api.nvim_buf_is_valid(alt) and vim.bo[alt].buflisted then
+      replacement = alt
+    else
+      for _, b in ipairs(vim.api.nvim_list_bufs()) do
+        if b ~= target and vim.api.nvim_buf_is_valid(b) and vim.bo[b].buflisted then
+          replacement = b
+          break
+        end
+      end
+    end
+    if not replacement then
+      replacement = vim.api.nvim_create_buf(true, false)
+    end
+    for _, win in ipairs(wins) do
+      if vim.api.nvim_win_is_valid(win) then
+        vim.api.nvim_win_set_buf(win, replacement)
+      end
+    end
+  end
+
+  pcall(vim.api.nvim_buf_delete, target, { force = opts.bang })
+end, { bang = true, desc = 'Delete buffer without closing window splits' })
 
 cmd('n', '\\gb', 'Git blame')
 
@@ -359,6 +415,13 @@ g.loaded_perl_provider = 0
 g.loaded_ruby_provider = 0
 
 -- Plugin mappings.
+cmd('n', '\\f', 'Autoformat', { desc = 'Autoformat buffer' })
+vim.keymap.set('ca', 'sudowrite', function()
+  return (vim.fn.getcmdtype() == ':' and vim.fn.getcmdline() == 'sudowrite') and 'SudaWrite' or 'sudowrite'
+end, { expr = true })
+vim.keymap.set('ca', 'sw', function()
+  return (vim.fn.getcmdtype() == ':' and vim.fn.getcmdline() == 'sw') and 'SudaWrite' or 'sw'
+end, { expr = true })
 plugmap('n', 's', '<plug>(SubversiveSubstitute)')
 plugmap('n', 'ss', '<plug>(SubversiveSubstituteLine)')
 -- Prefill the cmdline on purpose (matches the original `vnoremap zt :Tabularize /`):

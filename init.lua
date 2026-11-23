@@ -11,6 +11,15 @@ vim.g.maplocalleader = '\\'
 -- The built-in Lua loader improves startup time on supported Neovim versions.
 if vim.loader and vim.loader.enable then vim.loader.enable() end
 
+-- Disable unused built-in Vim runtime plugins before startup (ranger replaces netrw).
+for _, builtin in ipairs({
+  'netrw', 'netrwPlugin', '2html_plugin', 'tutor_mode_plugin',
+  'getscript', 'getscriptPlugin', 'vimball', 'vimballPlugin',
+  'logipat', 'rrhelper',
+}) do
+  vim.g['loaded_' .. builtin] = 1
+end
+
 local config = vim.fn.stdpath('config')
 
 -- Machine-specific settings are intentionally loaded before plugin startup.
@@ -36,6 +45,8 @@ require('config.options')
 require('config.keymaps')
 require('config.snippets')
 require('config.functions')
+require('config.indent')
+require('config.ime')
 
 local user_group = vim.api.nvim_create_augroup('youshyee_user', { clear = true })
 vim.api.nvim_create_autocmd('FileType', {

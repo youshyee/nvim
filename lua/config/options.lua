@@ -94,6 +94,17 @@ opt.termguicolors = true
 opt.jumpoptions = 'view'
 opt.wildmode = 'longest:full,full'
 opt.undolevels = 10000
+-- Modern Neovim 0.12 performance & daily-use ergonomics.
+opt.synmaxcol = 300
+opt.redrawtime = 1500
+opt.smoothscroll = true
+opt.splitkeep = 'screen'
+opt.diffopt:append({ 'linematch:60' })
+opt.fillchars = { eob = ' ' }
+if vim.fn.executable('rg') == 1 then
+  opt.grepprg = 'rg --vimgrep --smart-case'
+  opt.grepformat = '%f:%l:%c:%m'
+end
 -- Syntax highlighting is enabled by default; plug#end() also runs :syntax enable.
 -- t_ut, t_Co and ttyfast are legacy Vim terminal options and are not exposed by
 -- Neovim; termguicolors provides the supported equivalent.
@@ -101,12 +112,19 @@ opt.undolevels = 10000
 local state_dir = vim.fn.stdpath('state')
 local swap_dir = state_dir .. '/swap'
 local undo_dir = state_dir .. '/undo'
-for _, dir in ipairs({ swap_dir, undo_dir }) do
-  vim.fn.mkdir(dir, 'p')
+pcall(vim.fn.mkdir, swap_dir, 'p')
+pcall(vim.fn.mkdir, undo_dir, 'p')
+if vim.fn.isdirectory(swap_dir) == 1 then
+  opt.directory = { swap_dir, '.' }
+else
+  opt.directory = { '.' }
 end
-opt.directory = { swap_dir, '.' }
-opt.undofile = true
-opt.undodir = { undo_dir }
+if vim.fn.isdirectory(undo_dir) == 1 then
+  opt.undofile = true
+  opt.undodir = { undo_dir }
+else
+  opt.undofile = false
+end
 
 -- Terminal behavior and colors.
 local terminal_colors = {
@@ -120,38 +138,47 @@ end
 
 local options_group = vim.api.nvim_create_augroup('youshyee_options', { clear = true })
 
+local SKIP_LAST_POS_FT = { gitcommit = true, gitrebase = true, svn = true, hgcommit = true }
 vim.api.nvim_create_autocmd('BufReadPost', {
   group = options_group,
   callback = function(args)
-    local mark = vim.api.nvim_buf_get_mark(args.buf, '"')
-    local line_count = vim.api.nvim_buf_line_count(args.buf)
+    local buf = args.buf
+    if SKIP_LAST_POS_FT[vim.bo[buf].filetype] then
+      return
+    end
+    local mark = vim.api.nvim_buf_get_mark(buf, '"')
+    local line_count = vim.api.nvim_buf_line_count(buf)
     if mark[1] > 1 and mark[1] <= line_count then
       pcall(vim.api.nvim_win_set_cursor, 0, { mark[1], mark[2] })
     end
   end,
 })
 
+local SKIP_TRIM_FT = { markdown = true, diff = true, gitcommit = true, patch = true }
 vim.api.nvim_create_autocmd('BufWritePre', {
   group = options_group,
   callback = function(args)
     local buf = args.buf
-    -- Trailing spaces are meaningful in Markdown hard line breaks. Also avoid
-    -- touching terminal, prompt, and other special buffers.
+    local file = args.match
+    if type(file) == 'string' and file ~= '' and not file:match('^%w+://') then
+      local dir = vim.fn.fnamemodify(file, ':p:h')
+      if dir ~= '' and vim.fn.isdirectory(dir) == 0 then
+        pcall(vim.fn.mkdir, dir, 'p')
+      end
+    end
+    -- Trailing spaces are meaningful in Markdown hard line breaks and diffs.
+    -- Also avoid touching terminal, prompt, binary, and large files.
     if not vim.bo[buf].modifiable or vim.bo[buf].buftype ~= ''
-        or vim.bo[buf].filetype == 'markdown' or vim.bo[buf].binary then
+        or SKIP_TRIM_FT[vim.bo[buf].filetype] or vim.bo[buf].binary
+        or vim.b[buf].large_file then
       return
     end
     local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-    local changed = false
     for i, line in ipairs(lines) do
       local trimmed = line:gsub('%s+$', '')
       if trimmed ~= line then
-        lines[i] = trimmed
-        changed = true
+        vim.api.nvim_buf_set_lines(buf, i - 1, i, false, { trimmed })
       end
-    end
-    if changed then
-      vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
     end
   end,
 })
@@ -164,21 +191,103 @@ vim.api.nvim_create_autocmd('TermOpen', {
   end,
 })
 
+-- Native highlight on yank (replaces legacy highlightyank plugin).
+vim.api.nvim_create_autocmd('TextYankPost', {
+  group = options_group,
+  callback = function()
+    vim.hl.on_yank({ timeout = 150 })
+  end,
+})
+
+-- Keep split proportions balanced when the terminal window resizes.
+vim.api.nvim_create_autocmd('VimResized', {
+  group = options_group,
+  callback = function()
+    local current_tab = vim.fn.tabpagenr()
+    vim.cmd('silent! tabdo wincmd =')
+    vim.cmd('silent! tabnext ' .. current_tab)
+  end,
+})
+
+-- Check for external file edits on focus/window switches instead of polling on CursorHold.
+vim.api.nvim_create_autocmd({ 'FocusGained', 'TermClose', 'TermLeave', 'BufEnter' }, {
+  group = options_group,
+  callback = function()
+    if vim.o.buftype ~= 'nofile' and vim.fn.getcmdwintype() == '' then
+      vim.cmd('silent! checktime')
+    end
+  end,
+})
+
+-- Close utility windows quickly with `q` (buffer-local only).
+vim.api.nvim_create_autocmd('FileType', {
+  group = options_group,
+  pattern = { 'help', 'qf', 'man', 'checkhealth', 'startuptime', 'query' },
+  callback = function(args)
+    vim.bo[args.buf].buflisted = false
+    vim.keymap.set('n', 'q', '<Cmd>close<CR>', { buffer = args.buf, silent = true, nowait = true })
+  end,
+})
+
+local BIGFILE_BYTES = 1.5 * 1024 * 1024
+local BIGFILE_LINES = 10000
+
+local function mark_large_file(buf)
+  if vim.b[buf].large_file then
+    return
+  end
+  vim.b[buf].large_file = true
+  vim.bo[buf].swapfile = false
+  vim.bo[buf].undofile = false
+  vim.b[buf].rainbow_active = 0
+  vim.b[buf].coc_enabled = 0
+  vim.b[buf].gitgutter_enabled = 0
+  vim.b[buf].autopairs_enabled = 0
+  vim.bo[buf].syntax = 'OFF'
+  if vim.api.nvim_get_current_buf() == buf then
+    pcall(vim.cmd, 'syntax clear')
+  end
+  for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+    vim.wo[win].foldmethod = 'manual'
+    vim.wo[win].foldenable = false
+    vim.wo[win].cursorline = false
+  end
+end
+
+vim.api.nvim_create_autocmd('BufReadPre', {
+  group = options_group,
+  callback = function(args)
+    local name = args.match
+    if type(name) == 'string' and name ~= '' then
+      local stat = vim.uv.fs_stat(name)
+      if stat and stat.size > BIGFILE_BYTES then
+        mark_large_file(args.buf)
+      end
+    end
+  end,
+})
+
 -- cursorline costs ~25 %/key in a very large buffer. Measured on a 5000-line
 -- .py buffer in a real 200x50 tmux TUI, 2000 `j` presses delivered as one burst
 -- (3 on/off pairs): 1356/1345/1363 us per key with cursorline on, 1024/1061/1037
 -- us with it off. Full repaint is unaffected (5.50 vs 5.44 ms per `redraw!`),
 -- so the loss is per-key redraw of the highlighted line, not rendering cost.
--- Keep cursorline for normal buffers; drop it above 2000 lines.
+-- Keep cursorline for normal buffers; drop it above 2000 lines, and disable
+-- heavy plugins/syntax above 10,000 lines or 1.5 MB.
 vim.api.nvim_create_autocmd({ 'BufWinEnter', 'FileType' }, {
   group = options_group,
   callback = function(args)
     local buf = args.buf
     if not vim.api.nvim_buf_is_valid(buf) then return end
+    local line_count = vim.api.nvim_buf_line_count(buf)
+    if line_count > BIGFILE_LINES or vim.b[buf].large_file then
+      mark_large_file(buf)
+      return
+    end
     -- 'cursorline' is window-local, so it must be set on every window that
     -- shows the buffer -- and set *both* ways: a window that once displayed a
     -- huge file keeps cursorline=false for the next small buffer otherwise.
-    local large = vim.api.nvim_buf_line_count(buf) > 2000
+    local large = line_count > 2000
     for _, win in ipairs(vim.fn.win_findbuf(buf)) do
       vim.wo[win].cursorline = not large
     end

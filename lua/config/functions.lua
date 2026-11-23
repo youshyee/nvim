@@ -21,6 +21,7 @@ local function python_executable()
 end
 
 local function terminal(command)
+  vim.opt.splitbelow = true
   vim.cmd('split')
   vim.cmd('terminal ' .. command)
 end
@@ -34,26 +35,27 @@ function CompileRunGcc()
   vim.cmd('write')
   local filetype = vim.bo.filetype
   local stem = current_stem()
+  local dir = vim.fn.expand('%:p:h')
   if filetype == 'c' then
-    vim.cmd('silent !g++ ' .. shellescape(file) .. ' -o ' .. shellescape(stem))
-    -- Execute the artifact we just built, not a cwd-relative basename.
-    vim.cmd('!time ' .. shellescape(stem))
+    terminal(string.format('gcc -Wall %s -o %s && %s', shellescape(file), shellescape(stem), shellescape(stem)))
   elseif filetype == 'cpp' then
-    vim.opt.splitbelow = true
-    vim.cmd('!g++ -std=c++11 ' .. shellescape(file) .. ' -Wall -o ' .. shellescape(stem))
-    vim.cmd('split')
-    vim.cmd('resize -15')
-    vim.cmd('terminal ' .. shellescape(stem))
+    terminal(string.format('g++ -std=c++17 -Wall %s -o %s && %s', shellescape(file), shellescape(stem), shellescape(stem)))
   elseif filetype == 'java' then
-    vim.cmd('!javac ' .. shellescape(file))
-    vim.cmd('!time java ' .. shellescape(vim.fn.expand('%:t:r')))
-  elseif filetype == 'sh' then
-    vim.cmd('!time bash ' .. shellescape(file))
+    terminal(string.format('javac %s && java -cp %s %s', shellescape(file), shellescape(dir), shellescape(vim.fn.expand('%:t:r'))))
+  elseif filetype == 'sh' or filetype == 'bash' or filetype == 'zsh' then
+    terminal('bash ' .. shellescape(file))
   elseif filetype == 'python' then
-    vim.opt.splitbelow = true
     terminal(shellescape(python_executable()) .. ' ' .. shellescape(file))
   elseif filetype == 'html' then
-    vim.cmd('silent !' .. (vim.g.mkdp_browser or '') .. ' ' .. shellescape(file) .. ' &')
+    local browser = vim.g.mkdp_browser or ''
+    if browser == '' or vim.fn.executable(browser) ~= 1 then
+      browser = vim.fn.executable('xdg-open') == 1 and 'xdg-open' or ''
+    end
+    if browser == '' then
+      vim.notify('No browser executable configured for HTML preview', vim.log.levels.WARN)
+      return
+    end
+    vim.fn.jobstart({ browser, file }, { detach = true })
   elseif filetype == 'markdown' then
     if vim.fn.exists(':MarkdownPreview') == 2 then
       vim.cmd('MarkdownPreview')
@@ -64,11 +66,25 @@ function CompileRunGcc()
     vim.cmd('silent! VimtexStop')
     vim.cmd('silent! VimtexCompile')
   elseif filetype == 'javascript' then
-    vim.opt.splitbelow = true
-    terminal('export DEBUG="INFO,ERROR,WARNING"; node --trace-warnings .')
+    if vim.fn.filereadable(vim.fn.getcwd() .. '/package.json') == 1 then
+      terminal('export DEBUG="INFO,ERROR,WARNING"; node --trace-warnings .')
+    else
+      terminal('export DEBUG="INFO,ERROR,WARNING"; node --trace-warnings ' .. shellescape(file))
+    end
   elseif filetype == 'go' then
-    vim.opt.splitbelow = true
-    terminal('go run .')
+    if vim.fn.filereadable(vim.fn.getcwd() .. '/go.mod') == 1 then
+      terminal('go run .')
+    else
+      terminal('go run ' .. shellescape(file))
+    end
+  elseif filetype == 'lua' then
+    terminal('nvim -l ' .. shellescape(file))
+  elseif filetype == 'rust' then
+    if vim.fn.filereadable(vim.fn.getcwd() .. '/Cargo.toml') == 1 then
+      terminal('cargo run')
+    else
+      terminal(string.format('rustc %s -o %s && %s', shellescape(file), shellescape(stem), shellescape(stem)))
+    end
   else
     vim.notify('No RunFile action configured for filetype: ' .. (filetype ~= '' and filetype or 'none'), vim.log.levels.INFO)
   end
