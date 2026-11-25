@@ -20,6 +20,10 @@ for _, builtin in ipairs({
   vim.g['loaded_' .. builtin] = 1
 end
 
+-- Keep an empty FileExplorer augroup so ranger.vim's VimEnter
+-- `silent! autocmd! FileExplorer` does not set v:errmsg = E216.
+vim.api.nvim_create_augroup('FileExplorer', { clear = true })
+
 local config = vim.fn.stdpath('config')
 
 -- Machine-specific settings are intentionally loaded before plugin startup.

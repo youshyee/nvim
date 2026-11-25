@@ -1245,21 +1245,64 @@ local function assertions()
       'modern editor options must be set')
     assert(rhs('n', '\\f') == '<Cmd>Autoformat<CR>', 'restored \\f -> :Autoformat map')
 
-    -- Pure-Lua indent detection on 4-space Python and tab-indented C/Go.
-    local py4 = vim.fn.tempname() .. '_4sp.py'
-    vim.fn.writefile({ 'def foo():', '    x = 1', '    if x:', '        return x' }, py4)
-    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(py4))
-    assert(vim.bo.expandtab == true and vim.bo.shiftwidth == 4 and vim.bo.tabstop == 4,
-      'indent detector must detect 4-space python (got et=' .. tostring(vim.bo.expandtab) .. ' sw=' .. vim.bo.shiftwidth .. ')')
+    -- Pure-Lua indent detection: 2-space Python (overrides ftplugin/python.vim),
+    -- 4-space Lua (overrides global sw=2), hard tabs, and .editorconfig precedence.
+    local py2 = vim.fn.tempname() .. '_2sp.py'
+    vim.fn.writefile({ 'def foo():', '  x = 1', '  if x:', '    return x', '  return 0' }, py2)
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(py2))
+    assert(vim.bo.expandtab == true and vim.bo.shiftwidth == 2 and vim.bo.tabstop == 2,
+      'indent detector must detect 2-space python (got et=' .. tostring(vim.bo.expandtab) .. ' sw=' .. vim.bo.shiftwidth .. ')')
     vim.cmd('silent! bwipeout! ' .. vim.api.nvim_get_current_buf())
-    vim.fn.delete(py4)
+    vim.fn.delete(py2)
 
-    local tabf = vim.fn.tempname() .. '_tabs.c'
-    vim.fn.writefile({ 'int main(void) {', '\tint a = 1;', '\tif (a) {', '\t\treturn 0;', '\t}', '}' }, tabf)
+    local lua4 = vim.fn.tempname() .. '_4sp.lua'
+    vim.fn.writefile({ 'local function f()', '    local x = 1', '    if x then', '        return x', '    end', 'end' }, lua4)
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(lua4))
+    assert(vim.bo.expandtab == true and vim.bo.shiftwidth == 4 and vim.bo.tabstop == 4,
+      'indent detector must detect 4-space lua (got et=' .. tostring(vim.bo.expandtab) .. ' sw=' .. vim.bo.shiftwidth .. ')')
+    vim.cmd('silent! bwipeout! ' .. vim.api.nvim_get_current_buf())
+    vim.fn.delete(lua4)
+
+    local tabf = vim.fn.tempname() .. '_tabs.py'
+    vim.fn.writefile({ 'def main():', '\ta = 1', '\tif a:', '\t\treturn 0' }, tabf)
     vim.cmd('silent! edit! ' .. vim.fn.fnameescape(tabf))
-    assert(vim.bo.expandtab == false, 'indent detector must detect hard tabs')
+    assert(vim.bo.expandtab == false, 'indent detector must detect hard tabs in python')
     vim.cmd('silent! bwipeout! ' .. vim.api.nvim_get_current_buf())
     vim.fn.delete(tabf)
+
+    local ec_dir = vim.fn.tempname() .. '_ec'
+    vim.fn.mkdir(ec_dir, 'p')
+    vim.fn.writefile({ 'root = true', '[*.lua]', 'indent_style = space', 'indent_size = 3' }, ec_dir .. '/.editorconfig')
+    local ec_lua = ec_dir .. '/test.lua'
+    vim.fn.writefile({ 'local function f()', '    return 1', 'end' }, ec_lua)
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(ec_lua))
+    assert(vim.bo.expandtab == true and vim.bo.shiftwidth == 3,
+      '.editorconfig must win over indent.lua (got et=' .. tostring(vim.bo.expandtab) .. ' sw=' .. vim.bo.shiftwidth .. ')')
+    vim.cmd('silent! bwipeout! ' .. vim.api.nvim_get_current_buf())
+    vim.fn.delete(ec_dir, 'rf')
+
+    -- FileExplorer augroup must exist for ranger.vim, and closetag regions must cover TSX/JSX.
+    assert(vim.fn.exists('#FileExplorer') == 1, 'FileExplorer augroup must exist for ranger.vim')
+    vim.v.errmsg = ''
+    vim.cmd('silent! autocmd! FileExplorer')
+    assert(vim.v.errmsg == '', 'clearing FileExplorer augroup must leave v:errmsg clean (got ' .. vim.v.errmsg .. ')')
+    assert(vim.g.closetag_regions.typescriptreact ~= nil and vim.g.closetag_regions.javascriptreact ~= nil,
+      'closetag_regions must include typescriptreact and javascriptreact')
+
+    -- BufReadPost must skip cursor restoration on gitcommit buffers.
+    local gc_dir = vim.fn.tempname() .. '_gc'
+    vim.fn.mkdir(gc_dir, 'p')
+    local gc_file = gc_dir .. '/COMMIT_EDITMSG'
+    vim.fn.writefile({ 'first line', '', '# Please enter commit message', 'line 4' }, gc_file)
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(gc_file))
+    local gc_buf = vim.api.nvim_get_current_buf()
+    vim.api.nvim_buf_set_mark(gc_buf, '"', 4, 0, {})
+    vim.api.nvim_win_set_cursor(0, { 1, 0 })
+    vim.api.nvim_exec_autocmds('BufReadPost', { buffer = gc_buf })
+    assert(vim.fn.line('.') == 1,
+      'BufReadPost must keep cursor at line 1 on gitcommit (got ' .. vim.fn.line('.') .. ')')
+    vim.cmd('silent! bwipeout! ' .. gc_buf)
+    vim.fn.delete(gc_dir, 'rf')
 
     -- Auto-mkdir on save + surgical whitespace trim.
     local nested_dir = vim.fn.tempname() .. '_dir'
@@ -1286,18 +1329,28 @@ local function assertions()
     vim.cmd('silent! only')
     pcall(vim.api.nvim_buf_delete, b1, { force = true })
 
-    -- BigFile guard (> 10,000 lines) disables heavy features.
+    -- BigFile guard (> 10,000 lines) disables heavy features and restores window fold options afterward.
     local huge = vim.fn.tempname() .. '_huge.py'
+    local small = vim.fn.tempname() .. '_small.py'
     local hlines = {}
     for i = 1, 10050 do hlines[i] = 'x = ' .. i end
     vim.fn.writefile(hlines, huge)
+    vim.fn.writefile({ 'def f():', '    return 1' }, small)
     vim.cmd('silent! edit! ' .. vim.fn.fnameescape(huge))
     assert(vim.b.large_file == true, 'large_file flag must be set >10k lines')
     assert(vim.bo.swapfile == false and vim.bo.undofile == false, 'swapfile/undofile off on large files')
     assert(vim.b.coc_enabled == 0 and vim.b.rainbow_active == 0 and vim.wo.cursorline == false,
       'coc/rainbow/cursorline must be off on large files')
-    vim.cmd('silent! bwipeout! ' .. vim.api.nvim_get_current_buf())
+    assert(vim.wo.foldmethod == 'manual' and vim.wo.foldenable == false,
+      'foldmethod/foldenable must be disabled on large files')
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(small))
+    assert(vim.wo.foldmethod == 'indent' and vim.wo.foldenable == true and vim.wo.cursorline == true,
+      'window-local foldmethod/foldenable/cursorline must restore for normal buffers (got fm='
+        .. vim.wo.foldmethod .. ' fe=' .. tostring(vim.wo.foldenable) .. ' cl=' .. tostring(vim.wo.cursorline) .. ')')
+    vim.cmd('silent! bwipeout! ' .. vim.fn.bufnr(huge))
+    vim.cmd('silent! bwipeout! ' .. vim.fn.bufnr(small))
     vim.fn.delete(huge)
+    vim.fn.delete(small)
   end
 end
 

@@ -31,10 +31,10 @@ vim.api.nvim_create_autocmd('InsertLeave', {
         if vim.api.nvim_buf_is_valid(buf) then
           vim.b[buf].ime_was_active = active
         end
+        if active and not vim.api.nvim_get_mode().mode:match('^i') then
+          vim.system({ remote, '-c' })
+        end
       end)
-      if active then
-        vim.system({ remote, '-c' })
-      end
     end)
   end,
 })

@@ -143,7 +143,11 @@ vim.api.nvim_create_autocmd('BufReadPost', {
   group = options_group,
   callback = function(args)
     local buf = args.buf
-    if SKIP_LAST_POS_FT[vim.bo[buf].filetype] then
+    local ft = vim.bo[buf].filetype
+    if ft == '' then
+      ft = vim.filetype.match({ buf = buf }) or ''
+    end
+    if SKIP_LAST_POS_FT[ft] then
       return
     end
     local mark = vim.api.nvim_buf_get_mark(buf, '"')
@@ -248,6 +252,12 @@ local function mark_large_file(buf)
     pcall(vim.cmd, 'syntax clear')
   end
   for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+    if not vim.w[win].youshyee_bigfile_saved then
+      vim.w[win].youshyee_bigfile_saved = {
+        foldmethod = vim.wo[win].foldmethod,
+        foldenable = vim.wo[win].foldenable,
+      }
+    end
     vim.wo[win].foldmethod = 'manual'
     vim.wo[win].foldenable = false
     vim.wo[win].cursorline = false
@@ -284,12 +294,17 @@ vim.api.nvim_create_autocmd({ 'BufWinEnter', 'FileType' }, {
       mark_large_file(buf)
       return
     end
-    -- 'cursorline' is window-local, so it must be set on every window that
-    -- shows the buffer -- and set *both* ways: a window that once displayed a
-    -- huge file keeps cursorline=false for the next small buffer otherwise.
+    -- 'cursorline' and fold options are window-local, so restore them on every
+    -- window that shows a normal buffer after displaying a large file.
     local large = line_count > 2000
     for _, win in ipairs(vim.fn.win_findbuf(buf)) do
       vim.wo[win].cursorline = not large
+      local saved = vim.w[win].youshyee_bigfile_saved
+      if saved then
+        vim.wo[win].foldmethod = saved.foldmethod
+        vim.wo[win].foldenable = saved.foldenable
+        vim.w[win].youshyee_bigfile_saved = nil
+      end
     end
   end,
 })

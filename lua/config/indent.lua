@@ -123,9 +123,21 @@ local function detect_indent(buf)
   end
 end
 
-vim.api.nvim_create_autocmd('BufReadPost', {
+vim.api.nvim_create_autocmd('BufReadPre', {
   group = indent_group,
   callback = function(args)
-    detect_indent(args.buf)
+    vim.b[args.buf].youshyee_indent_pending = true
+  end,
+})
+
+vim.api.nvim_create_autocmd('BufWinEnter', {
+  group = indent_group,
+  callback = function(args)
+    local buf = args.buf
+    if not vim.api.nvim_buf_is_valid(buf) or not vim.b[buf].youshyee_indent_pending then
+      return
+    end
+    vim.b[buf].youshyee_indent_pending = nil
+    detect_indent(buf)
   end,
 })

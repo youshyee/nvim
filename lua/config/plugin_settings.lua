@@ -28,13 +28,15 @@ g.bullets_enabled_file_types = { 'markdown', 'text', 'gitcommit', 'scratch' }
 g.bullets_mapping_leader = 'z'
 
 g.closetag_filenames = '*.html,*.xhtml,*.phtml'
-g.closetag_xhtml_filenames = '*.xhtml,*.jsx'
+g.closetag_xhtml_filenames = '*.xhtml,*.jsx,*.tsx'
 g.closetag_filetypes = 'html,xhtml,phtml'
-g.closetag_xhtml_filetypes = 'xhtml,jsx'
+g.closetag_xhtml_filetypes = 'xhtml,jsx,javascriptreact,typescriptreact'
 g.closetag_emptyTags_caseSensitive = 0
 g.closetag_regions = {
   ['typescript.tsx'] = 'jsxRegion,tsxRegion',
   ['javascript.jsx'] = 'jsxRegion',
+  ['typescriptreact'] = 'jsxRegion,tsxRegion',
+  ['javascriptreact'] = 'jsxRegion',
 }
 g.closetag_shortcut = '>'
 
