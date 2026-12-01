@@ -18,52 +18,6 @@ vim.api.nvim_create_user_command('ConfigHealth', function()
   vim.notify(table.concat(lines, '\n'), vim.log.levels.INFO)
 end, { desc = 'Show configuration dependency status' })
 
--- Lazy-load gpt.nvim on first key press instead of requiring it at startup.
-local gpt_configured = false
-local function call_gpt(name)
-  local ok_mod, gpt = pcall(require, 'gpt')
-  if not ok_mod then
-    vim.notify('gpt.nvim is unavailable: ' .. tostring(gpt), vim.log.levels.WARN)
-    return
-  end
-  if not gpt_configured then
-    local api_key = vim.env.ARK_API_KEY
-    if type(api_key) ~= 'string' or api_key == '' then
-      vim.notify('gpt.nvim requires ARK_API_KEY in the environment', vim.log.levels.WARN)
-      return
-    end
-    local ok_setup, err = pcall(gpt.setup, { api_key = api_key })
-    if not ok_setup then
-      vim.notify('gpt.nvim setup failed: ' .. tostring(err), vim.log.levels.WARN)
-      return
-    end
-    gpt_configured = true
-  end
-  if type(gpt[name]) == 'function' then
-    gpt[name]()
-  else
-    vim.notify('gpt.nvim function missing: ' .. tostring(name), vim.log.levels.WARN)
-  end
-end
-
-local function gmap(mode, lhs, name, opts)
-  vim.keymap.set(mode, lhs, function() call_gpt(name) end, opts)
-end
-local visual = { silent = false, noremap = true }
-gmap('v', '<C-g>p', 'visual_prompt', vim.tbl_extend('force', visual, { desc = '[G]pt [P]rompt' }))
-gmap('v', '<C-g>P', 'visual_promptdsr1', vim.tbl_extend('force', visual, { desc = '[G]pt [P]rompt R1' }))
-gmap('v', '<C-g>r', 'visual_optimize', { silent = true, noremap = true, desc = '[G]pt [R]ewrite' })
-gmap('v', '<C-g>c', 'visual_code', vim.tbl_extend('force', visual, { desc = '[G]pt [C]ode optimize' }))
-gmap('v', '<C-g>C', 'visual_coder1', vim.tbl_extend('force', visual, { desc = '[G]pt [C]ode R1' }))
-gmap('v', '<C-g>t', 'visual_translate', vim.tbl_extend('force', visual, { desc = '[G]pt [T]ranslate' }))
-gmap('v', '<C-g>m', 'visual_promptengineer', vim.tbl_extend('force', visual, { desc = '[G]pt [M]ake prompt' }))
-gmap('v', '<C-g>w', 'visual_rewrite', vim.tbl_extend('force', visual, { desc = '[G]pt [W]rite academic' }))
-gmap('v', '<C-g>g', 'visual_grammarcheck', vim.tbl_extend('force', visual, { desc = '[G]pt [G]rammar check' }))
-for _, mode in ipairs({ 'n', 'i' }) do
-  gmap(mode, '<C-g>p', 'promptds3', { silent = true, noremap = true, desc = '[G]pt [P]rompt DS3' })
-  gmap(mode, '<C-g>P', 'promptdsr1', { silent = true, noremap = true, desc = '[G]pt [P]rompt R1' })
-end
-
 -- Startify settings.
 local config_dir = vim.fn.stdpath('config')
 local session_dir = vim.fn.stdpath('state') .. '/sessions'

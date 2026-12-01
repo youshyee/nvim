@@ -48,7 +48,6 @@ vim.g['airline#extensions#tabline#formatter'] = 'unique_tail'
 vim.fn['plug#begin'](vim.fn.stdpath('config') .. '/plugged')
 
 local plugins = {
-  'youshyee/gpt.nvim',
   'tpope/vim-speeddating',
   { repo = 'tomtom/tcomment_vim', opts = { on = { 'TComment', 'TCommentRight' } } },
   'tpope/vim-repeat',
@@ -159,4 +158,5 @@ require('config.plugin_settings')
 require('config.coc')
 require('config.whichkey')
 require('config.extras')
+require('config.gpt')
 require('config.copilot')

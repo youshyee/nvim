@@ -112,7 +112,7 @@ local function assertions()
   -- A bare count cannot detect a swap. Pin the membership instead.
   local plugin_names = {
     'antovim', 'auto-pairs', 'bclose.vim', 'bullets.vim', 'coc.nvim', 'colorschemes',
-    'copilot.lua', 'emmet-vim', 'fzf', 'fzf.vim', 'goyo.vim', 'gpt.nvim',
+    'copilot.lua', 'emmet-vim', 'fzf', 'fzf.vim', 'goyo.vim',
     'gruvbox', 'markdown-preview.nvim', 'molokai', 'rainbow', 'ranger.vim', 'suda.vim',
     'tabular', 'tcomment_vim', 'tokyonight.nvim', 'ultisnips', 'undotree', 'vim-airline',
     'vim-autoformat', 'vim-bookmarks', 'vim-closetag', 'vim-deus', 'vim-devicons',
@@ -371,7 +371,15 @@ local function assertions()
     'insert <CR> must run through EunuchNewLine: ' .. vim.inspect(global_cr))
   assert(vim.g.plugs['vim-bbye'] == nil and vim.g.plugs['terminus'] == nil and vim.g.plugs['vim-textobj-user'] == nil)
   assert(vim.fn.exists('*plug#load') == 1, 'vim-plug must expose plug#load for the lazy guards')
-  assert(vim.fn.maparg('<C-g>p', 'n', false, true).callback ~= nil)
+  assert(vim.fn.maparg('<C-g>', 'x', false, true).callback ~= nil, 'Visual <C-g> must map to gpt refine')
+  assert(vim.fn.maparg('<C-g>', 'i', false, true).callback ~= nil, 'Insert <C-g> must map to gpt complete')
+  assert(vim.fn.maparg('<C-g>p', 'n', false, true).lhs == nil, 'Old <C-g>p normal map must be removed')
+  assert(vim.fn.maparg('<C-g>p', 'x', false, true).lhs == nil, 'Old <C-g>p visual map must be removed')
+  assert(vim.fn.maparg('<C-g>p', 'i', false, true).lhs == nil, 'Old <C-g>p insert map must be removed')
+  assert(vim.fn.maparg('<C-G>s', 'i', false, true).lhs == nil, 'Insert <C-G>s prefix must be cleared so bare <C-g> fires with notimeout')
+  assert(vim.fn.maparg('<C-G>S', 'i', false, true).lhs == nil, 'Insert <C-G>S prefix must be cleared so bare <C-g> fires with notimeout')
+  assert(vim.fn.exists(':GptRefine') == 2 and vim.fn.exists(':GptComplete') == 2 and vim.fn.exists(':GptCancel') == 2,
+    'Gpt user commands must be registered')
   assert(vim.g.copilot_enabled == nil and vim.g.copilot_no_tab_map == nil,
     'copilot.vim globals must be gone; copilot.lua owns its own state')
   assert(vim.fn.maparg('<Tab>', 'i', false, true).rhs == 'v:lua.CocTab()', 'Coc owns insert Tab')
@@ -1356,6 +1364,256 @@ local function assertions()
     vim.cmd('silent! bwipeout! ' .. vim.fn.bufnr(small))
     vim.fn.delete(huge)
     vim.fn.delete(small)
+  end
+
+  -- gpt.nvim (pi CLI backend) end-to-end tests with a mock `pi` executable.
+  -- Runs after the startup lazy-load assertion above so package.loaded.gpt == nil was verified first.
+  do
+    local tmp_dir = vim.fn.tempname()
+    vim.fn.mkdir(tmp_dir, 'p')
+    local mock_pi = tmp_dir .. '/pi'
+    local spec_path = tmp_dir .. '/spec.json'
+    local call_path = tmp_dir .. '/last_call.json'
+
+    local py_script = {
+      '#!/usr/bin/env python3',
+      'import json, os, sys, time',
+      string.format('SPEC = %q', spec_path),
+      string.format('CALL = %q', call_path),
+      'stdin_data = sys.stdin.read()',
+      'with open(CALL, "w", encoding="utf-8") as f:',
+      '    json.dump({"argv": sys.argv[1:], "stdin": stdin_data}, f)',
+      'with open(SPEC, "r", encoding="utf-8") as f:',
+      '    spec = json.load(f)',
+      'if spec.get("sleep"):',
+      '    time.sleep(spec["sleep"])',
+      'if spec.get("stderr"):',
+      '    sys.stderr.write(spec["stderr"])',
+      '    sys.stderr.flush()',
+      'for item in spec.get("chunks", []):',
+      '    if item.get("delay"):',
+      '        time.sleep(item["delay"])',
+      '    sys.stdout.write(item["data"])',
+      '    sys.stdout.flush()',
+      'sys.exit(spec.get("exit_code", 0))',
+    }
+    vim.fn.writefile(py_script, mock_pi)
+    vim.fn.setfperm(mock_pi, 'rwxr-xr-x')
+
+    local function write_spec(spec)
+      vim.fn.writefile({ vim.json.encode(spec) }, spec_path)
+    end
+    local function read_call()
+      return vim.json.decode(table.concat(vim.fn.readfile(call_path), '\n'))
+    end
+    local function json_ev(tbl)
+      return vim.json.encode(tbl) .. '\n'
+    end
+
+    local gpt = require('gpt')
+    local gpt_src = debug.getinfo(gpt.setup, 'S').source
+    assert(gpt_src:sub(-#('/lua/gpt.lua')) == '/lua/gpt.lua' and not gpt_src:find('/plugged/', 1, true),
+      'gpt module must load from vendored lua/gpt.lua, got: ' .. tostring(gpt_src))
+    local user_cfg = require('config.gpt').config
+    local ns = vim.api.nvim_create_namespace('gpt_nvim')
+
+    local test_buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_set_current_buf(test_buf)
+    vim.bo[test_buf].modifiable = true
+
+    local saved_v = vim.fn.getreg('v')
+    local saved_unnamed = vim.fn.getreg('"')
+    local orig_notify = vim.notify
+
+    local function run_gpt_tests()
+      -- 1) setup() list override (`default_args = {}` clears defaults) & stdin delivery for `@` input.
+      gpt.setup({
+        cmd = mock_pi,
+        default_args = {},
+        extra_args = { '--model', 'test-model' },
+      })
+      assert(#gpt.get_config().default_args == 0, 'setup must clear default_args when passed {}')
+      write_spec({
+        chunks = {
+          { data = json_ev({ type = 'message_update', assistantMessageEvent = { type = 'text_delta', delta = 'ok' } }) },
+          { data = json_ev({ type = 'message_end', message = { role = 'assistant', stopReason = 'stop', content = { { type = 'text', text = 'ok' } } } }) },
+        },
+      })
+      local got_chunks = {}
+      local exited = false
+      local job = gpt.run('@README.md -flag', {
+        system_prompt = 'sys prompt',
+        on_chunk = function(c) got_chunks[#got_chunks + 1] = c end,
+        on_exit = function(code) assert(code == 0); exited = true end,
+      })
+      assert(job and job > 0, 'gpt.run must start mock pi job')
+      assert(vim.wait(3000, function() return exited and not gpt.is_running() end, 20), 'gpt.run must finish')
+      assert(table.concat(got_chunks) == 'ok', 'gpt.run must emit text_delta')
+      local call1 = read_call()
+      assert(call1.stdin == '@README.md -flag', 'user input must arrive verbatim over stdin')
+      assert(vim.deep_equal(call1.argv, { '--model', 'test-model', '--mode', 'json', '--system-prompt', 'sys prompt', '-p' }),
+        'argv mismatch: ' .. vim.inspect(call1.argv))
+
+      -- 2) Visual refine() (linewise V with following line; ignores thinking_delta; preserves registers; 2-line offset).
+      gpt.setup(vim.tbl_extend('force', vim.deepcopy(user_cfg), { cmd = mock_pi }))
+      vim.fn.setreg('v', 'keep-v')
+      vim.fn.setreg('"', 'keep-unnamed')
+      vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, {
+        'header line',
+        'bad sentence one',
+        'bad sentence two',
+        'footer line',
+      })
+      local line1 = json_ev({ type = 'message_update', assistantMessageEvent = { type = 'thinking_delta', delta = 'internal reasoning' } })
+      local line2 = json_ev({ type = 'message_update', assistantMessageEvent = { type = 'text_delta', delta = '\n\nRefined one.\n' } })
+      local line3 = json_ev({ type = 'message_update', assistantMessageEvent = { type = 'text_delta', delta = 'Refined two.\n\n' } })
+      local line4 = json_ev({ type = 'message_end', message = { role = 'assistant', stopReason = 'stop', content = {} } })
+      local split_at = math.floor(#line2 / 2)
+      write_spec({
+        chunks = {
+          { data = line1 },
+          { data = line2:sub(1, split_at) },
+          { data = line2:sub(split_at + 1), delay = 0.02 },
+          { data = line3 },
+          { data = line4 },
+        },
+      })
+      vim.api.nvim_win_set_cursor(0, { 2, 0 })
+      vim.cmd('normal! Vj')
+      gpt.refine()
+      assert(vim.wait(3000, function() return not gpt.is_running() end, 20), 'refine V must finish')
+      assert(vim.deep_equal(vim.api.nvim_buf_get_lines(test_buf, 0, -1, false), {
+        'header line',
+        'bad sentence one',
+        'bad sentence two',
+        '',
+        'Refined one.',
+        'Refined two.',
+        'footer line',
+      }), 'refine V buffer mismatch: ' .. vim.inspect(vim.api.nvim_buf_get_lines(test_buf, 0, -1, false)))
+      assert(vim.fn.getreg('v') == 'keep-v' and vim.fn.getreg('"') == 'keep-unnamed', 'refine must not clobber registers')
+      assert(#vim.api.nvim_buf_get_extmarks(test_buf, ns, 0, -1, {}) == 0, 'refine must clean up extmarks')
+      local call2 = read_call()
+      assert(call2.stdin == 'bad sentence one\nbad sentence two', 'refine stdin mismatch: ' .. vim.inspect(call2.stdin))
+      assert(vim.tbl_contains(call2.argv, '--no-session') and vim.tbl_contains(call2.argv, '--no-tools'),
+        'default_args must be forwarded to pi')
+
+      -- 3) Visual refine() charwise on last line of buffer.
+      vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, { 'prefix raw text suffix' })
+      write_spec({
+        chunks = {
+          { data = json_ev({ type = 'message_update', assistantMessageEvent = { type = 'text_delta', delta = 'polished text' } }) },
+          { data = json_ev({ type = 'message_end', message = { role = 'assistant', stopReason = 'stop', content = {} } }) },
+        },
+      })
+      vim.api.nvim_win_set_cursor(0, { 1, 7 })
+      vim.cmd('normal! v7l')
+      gpt.refine()
+      assert(vim.wait(3000, function() return not gpt.is_running() end, 20), 'refine v last-line must finish')
+      assert(vim.deep_equal(vim.api.nvim_buf_get_lines(test_buf, 0, -1, false), {
+        'prefix raw text suffix',
+        '',
+        'polished text',
+      }), 'refine last-line buffer mismatch: ' .. vim.inspect(vim.api.nvim_buf_get_lines(test_buf, 0, -1, false)))
+      assert(read_call().stdin == 'raw text', 'charwise visual selection mismatch')
+
+      -- 4) Insert complete() mid-word English + cursor follow + UTF-8 Chinese + context slicing.
+      vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, { 'The quick br jumps over the lazy dog.' })
+      write_spec({
+        chunks = {
+          { data = json_ev({ type = 'message_update', assistantMessageEvent = { type = 'thinking_delta', delta = 'thinking' } }) },
+          { data = json_ev({ type = 'message_update', assistantMessageEvent = { type = 'text_delta', delta = 'own' } }) },
+          { data = json_ev({ type = 'message_update', assistantMessageEvent = { type = 'text_delta', delta = ' fox' } }) },
+          { data = json_ev({ type = 'message_end', message = { role = 'assistant', stopReason = 'stop', content = {} } }) },
+        },
+      })
+      vim.api.nvim_win_set_cursor(0, { 1, 12 })
+      gpt.complete()
+      assert(vim.wait(3000, function() return not gpt.is_running() end, 20), 'complete mid-word must finish')
+      assert(vim.api.nvim_buf_get_lines(test_buf, 0, -1, false)[1] == 'The quick brown fox jumps over the lazy dog.',
+        'mid-word completion mismatch: ' .. vim.inspect(vim.api.nvim_buf_get_lines(test_buf, 0, -1, false)))
+      assert(read_call().stdin == 'The quick br<CURSOR> jumps over the lazy dog.', 'complete cursor marker mismatch')
+      assert(#vim.api.nvim_buf_get_extmarks(test_buf, ns, 0, -1, {}) == 0, 'complete must clean up extmarks')
+
+      -- UTF-8 Chinese mid-sentence completion
+      vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, { '你好世界' })
+      write_spec({
+        chunks = {
+          { data = json_ev({ type = 'message_update', assistantMessageEvent = { type = 'text_delta', delta = '，美丽的' } }) },
+          { data = json_ev({ type = 'message_end', message = { role = 'assistant', stopReason = 'stop', content = {} } }) },
+        },
+      })
+      vim.api.nvim_win_set_cursor(0, { 1, 6 })
+      gpt.complete()
+      assert(vim.wait(3000, function() return not gpt.is_running() end, 20), 'complete UTF-8 must finish')
+      assert(vim.api.nvim_buf_get_lines(test_buf, 0, -1, false)[1] == '你好，美丽的世界',
+        'UTF-8 completion mismatch: ' .. vim.inspect(vim.api.nvim_buf_get_lines(test_buf, 0, -1, false)))
+
+      -- Context window slicing + multi-line completion + trailing newline trim
+      gpt.setup(vim.tbl_deep_extend('force', vim.deepcopy(user_cfg), {
+        cmd = mock_pi,
+        complete = { lines_before = 2, lines_after = 1, cursor_marker = '<CURSOR>' },
+      }))
+      local ctx_lines = {}
+      for i = 1, 8 do ctx_lines[i] = 'line ' .. i end
+      ctx_lines[5] = 'line 5!'
+      vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, ctx_lines)
+      write_spec({
+        chunks = {
+          { data = json_ev({ type = 'message_update', assistantMessageEvent = { type = 'text_delta', delta = ' added\nline 5b\n' } }) },
+          { data = json_ev({ type = 'message_end', message = { role = 'assistant', stopReason = 'stop', content = {} } }) },
+        },
+      })
+      vim.api.nvim_win_set_cursor(0, { 5, 6 })
+      gpt.complete()
+      assert(vim.wait(3000, function() return not gpt.is_running() end, 20), 'complete context slice must finish')
+      assert(read_call().stdin == 'line 3\nline 4\nline 5<CURSOR>!\nline 6',
+        'context window slice mismatch: ' .. vim.inspect(read_call().stdin))
+      local after_ctx = vim.api.nvim_buf_get_lines(test_buf, 0, -1, false)
+      assert(after_ctx[5] == 'line 5 added' and after_ctx[6] == 'line 5b!' and after_ctx[7] == 'line 6',
+        'multi-line completion mismatch: ' .. vim.inspect(after_ctx))
+
+      -- 5) Error handling: stopReason = "error" notifies and leaves buffer untouched.
+      local captured_err
+      vim.notify = function(msg, level) captured_err = { msg, level } end
+      vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, { 'keep me intact' })
+      write_spec({
+        exit_code = 1,
+        chunks = {
+          { data = json_ev({ type = 'message_end', message = { role = 'assistant', stopReason = 'error', errorMessage = 'mock api failure' } }) },
+        },
+      })
+      vim.api.nvim_win_set_cursor(0, { 1, 4 })
+      gpt.complete()
+      assert(vim.wait(3000, function() return not gpt.is_running() end, 20), 'error job must exit')
+      vim.notify = orig_notify
+      assert(captured_err and captured_err[1]:find('mock api failure', 1, true), 'error notification missing')
+      assert(captured_err[2] == vim.log.levels.ERROR, 'error level mismatch')
+      assert(vim.deep_equal(vim.api.nvim_buf_get_lines(test_buf, 0, -1, false), { 'keep me intact' }),
+        'error path must not modify buffer')
+      assert(#vim.api.nvim_buf_get_extmarks(test_buf, ns, 0, -1, {}) == 0, 'error path must clear extmarks')
+
+      -- 6) cancel() stops slow job and removes spinner extmarks immediately.
+      vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, { 'cancel test line' })
+      write_spec({ sleep = 5, chunks = {} })
+      vim.api.nvim_win_set_cursor(0, { 1, 6 })
+      gpt.complete()
+      assert(gpt.is_running(), 'slow job must be active')
+      assert(#vim.api.nvim_buf_get_extmarks(test_buf, ns, 0, -1, {}) > 0, 'spinner extmark must appear while waiting')
+      assert(gpt.cancel() == true, 'gpt.cancel() must stop active job')
+      assert(not gpt.is_running(), 'gpt.cancel() must clear active state')
+      assert(#vim.api.nvim_buf_get_extmarks(test_buf, ns, 0, -1, {}) == 0, 'gpt.cancel() must remove extmarks')
+      assert(vim.deep_equal(vim.api.nvim_buf_get_lines(test_buf, 0, -1, false), { 'cancel test line' }))
+    end
+
+    local ok_gpt, err_gpt = xpcall(run_gpt_tests, debug.traceback)
+    vim.notify = orig_notify
+    pcall(gpt.cancel)
+    vim.fn.setreg('v', saved_v)
+    vim.fn.setreg('"', saved_unnamed)
+    pcall(vim.api.nvim_buf_delete, test_buf, { force = true })
+    vim.fn.delete(tmp_dir, 'rf')
+    assert(ok_gpt, err_gpt)
   end
 end
 
