@@ -372,13 +372,15 @@ local function assertions()
   assert(vim.g.plugs['vim-bbye'] == nil and vim.g.plugs['terminus'] == nil and vim.g.plugs['vim-textobj-user'] == nil)
   assert(vim.fn.exists('*plug#load') == 1, 'vim-plug must expose plug#load for the lazy guards')
   assert(vim.fn.maparg('<C-g>', 'x', false, true).callback ~= nil, 'Visual <C-g> must map to gpt refine')
+  assert(vim.fn.maparg('<C-p>', 'x', false, true).callback ~= nil, 'Visual <C-p> must map to gpt prompt_refine')
   assert(vim.fn.maparg('<C-g>', 'i', false, true).callback ~= nil, 'Insert <C-g> must map to gpt complete')
   assert(vim.fn.maparg('<C-g>p', 'n', false, true).lhs == nil, 'Old <C-g>p normal map must be removed')
   assert(vim.fn.maparg('<C-g>p', 'x', false, true).lhs == nil, 'Old <C-g>p visual map must be removed')
   assert(vim.fn.maparg('<C-g>p', 'i', false, true).lhs == nil, 'Old <C-g>p insert map must be removed')
   assert(vim.fn.maparg('<C-G>s', 'i', false, true).lhs == nil, 'Insert <C-G>s prefix must be cleared so bare <C-g> fires with notimeout')
   assert(vim.fn.maparg('<C-G>S', 'i', false, true).lhs == nil, 'Insert <C-G>S prefix must be cleared so bare <C-g> fires with notimeout')
-  assert(vim.fn.exists(':GptRefine') == 2 and vim.fn.exists(':GptComplete') == 2 and vim.fn.exists(':GptCancel') == 2,
+  assert(vim.fn.exists(':GptRefine') == 2 and vim.fn.exists(':GptPromptRefine') == 2
+    and vim.fn.exists(':GptComplete') == 2 and vim.fn.exists(':GptCancel') == 2,
     'Gpt user commands must be registered')
   assert(vim.g.copilot_enabled == nil and vim.g.copilot_no_tab_map == nil,
     'copilot.vim globals must be gone; copilot.lua owns its own state')
@@ -1494,9 +1496,16 @@ local function assertions()
       assert(vim.fn.getreg('v') == 'keep-v' and vim.fn.getreg('"') == 'keep-unnamed', 'refine must not clobber registers')
       assert(#vim.api.nvim_buf_get_extmarks(test_buf, ns, 0, -1, {}) == 0, 'refine must clean up extmarks')
       local call2 = read_call()
-      assert(call2.stdin == 'bad sentence one\nbad sentence two', 'refine stdin mismatch: ' .. vim.inspect(call2.stdin))
+      assert(call2.stdin == 'Refine the following content.\n```\nbad sentence one\nbad sentence two\n```',
+        'refine stdin mismatch: ' .. vim.inspect(call2.stdin))
       assert(vim.tbl_contains(call2.argv, '--no-session') and vim.tbl_contains(call2.argv, '--no-tools'),
         'default_args must be forwarded to pi')
+      local cfg_lua_dir = vim.fn.stdpath('config') .. '/lua'
+      assert(vim.tbl_contains(call2.argv, '--extension')
+        and vim.tbl_contains(call2.argv, cfg_lua_dir .. '/pi-model-fallback.ts')
+        and vim.tbl_contains(call2.argv, '--fallback-chain-profile')
+        and vim.tbl_contains(call2.argv, cfg_lua_dir .. '/pi-model-fallback.json'),
+        'default fallback extension and profile must be forwarded to pi: ' .. vim.inspect(call2.argv))
 
       -- 3) Visual refine() charwise on last line of buffer.
       vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, { 'prefix raw text suffix' })
@@ -1515,7 +1524,7 @@ local function assertions()
         '',
         'polished text',
       }), 'refine last-line buffer mismatch: ' .. vim.inspect(vim.api.nvim_buf_get_lines(test_buf, 0, -1, false)))
-      assert(read_call().stdin == 'raw text', 'charwise visual selection mismatch')
+      assert(read_call().stdin == 'Refine the following content.\n```\nraw text\n```', 'charwise visual selection mismatch')
 
       -- 4) Insert complete() mid-word English + cursor follow + UTF-8 Chinese + context slicing.
       vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, { 'The quick br jumps over the lazy dog.' })
@@ -1532,7 +1541,8 @@ local function assertions()
       assert(vim.wait(3000, function() return not gpt.is_running() end, 20), 'complete mid-word must finish')
       assert(vim.api.nvim_buf_get_lines(test_buf, 0, -1, false)[1] == 'The quick brown fox jumps over the lazy dog.',
         'mid-word completion mismatch: ' .. vim.inspect(vim.api.nvim_buf_get_lines(test_buf, 0, -1, false)))
-      assert(read_call().stdin == 'The quick br<CURSOR> jumps over the lazy dog.', 'complete cursor marker mismatch')
+      assert(read_call().stdin == 'Generate the most likely completion for overall context coherence, based on the context before and/or after the <CURSOR>.\n```\nThe quick br<CURSOR> jumps over the lazy dog.\n```',
+        'complete cursor marker mismatch')
       assert(#vim.api.nvim_buf_get_extmarks(test_buf, ns, 0, -1, {}) == 0, 'complete must clean up extmarks')
 
       -- UTF-8 Chinese mid-sentence completion
@@ -1567,7 +1577,7 @@ local function assertions()
       vim.api.nvim_win_set_cursor(0, { 5, 6 })
       gpt.complete()
       assert(vim.wait(3000, function() return not gpt.is_running() end, 20), 'complete context slice must finish')
-      assert(read_call().stdin == 'line 3\nline 4\nline 5<CURSOR>!\nline 6',
+      assert(read_call().stdin == 'Generate the most likely completion for overall context coherence, based on the context before and/or after the <CURSOR>.\n```\nline 3\nline 4\nline 5<CURSOR>!\nline 6\n```',
         'context window slice mismatch: ' .. vim.inspect(read_call().stdin))
       local after_ctx = vim.api.nvim_buf_get_lines(test_buf, 0, -1, false)
       assert(after_ctx[5] == 'line 5 added' and after_ctx[6] == 'line 5b!' and after_ctx[7] == 'line 6',
@@ -1604,6 +1614,404 @@ local function assertions()
       assert(not gpt.is_running(), 'gpt.cancel() must clear active state')
       assert(#vim.api.nvim_buf_get_extmarks(test_buf, ns, 0, -1, {}) == 0, 'gpt.cancel() must remove extmarks')
       assert(vim.deep_equal(vim.api.nvim_buf_get_lines(test_buf, 0, -1, false), { 'cancel test line' }))
+
+      -- 7) prompt_refine() loads prompt_refiner.md lazily with YAML frontmatter stripped.
+      gpt.setup(vim.tbl_extend('force', vim.deepcopy(user_cfg), { cmd = mock_pi }))
+      vim.fn.setreg('v', 'keep-v')
+      vim.fn.setreg('"', 'keep-unnamed')
+      vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, {
+        'draft prompt line',
+        'trailing line',
+      })
+      write_spec({
+        chunks = {
+          { data = json_ev({ type = 'message_update', assistantMessageEvent = { type = 'text_delta', delta = '## Refined prompt\n\nClean contract.' } }) },
+          { data = json_ev({ type = 'message_end', message = { role = 'assistant', stopReason = 'stop', content = {} } }) },
+        },
+      })
+      vim.api.nvim_win_set_cursor(0, { 1, 0 })
+      vim.cmd('normal! V')
+      gpt.prompt_refine()
+      assert(vim.wait(3000, function() return not gpt.is_running() end, 20), 'prompt_refine must finish')
+      assert(vim.deep_equal(vim.api.nvim_buf_get_lines(test_buf, 0, -1, false), {
+        'draft prompt line',
+        '',
+        '## Refined prompt',
+        '',
+        'Clean contract.',
+        'trailing line',
+      }), 'prompt_refine buffer mismatch: ' .. vim.inspect(vim.api.nvim_buf_get_lines(test_buf, 0, -1, false)))
+      assert(vim.fn.getreg('v') == 'keep-v' and vim.fn.getreg('"') == 'keep-unnamed', 'prompt_refine must not clobber registers')
+      assert(#vim.api.nvim_buf_get_extmarks(test_buf, ns, 0, -1, {}) == 0, 'prompt_refine must clean up extmarks')
+      local pr_call = read_call()
+      assert(pr_call.stdin == 'Refine the following prompt according to the ChatGPT Standard. Return prompt-only output.\n```\ndraft prompt line\n```',
+        'prompt_refine stdin mismatch: ' .. vim.inspect(pr_call.stdin))
+      local sp_idx
+      for i, arg in ipairs(pr_call.argv) do
+        if arg == '--system-prompt' then sp_idx = i break end
+      end
+      assert(sp_idx and type(pr_call.argv[sp_idx + 1]) == 'string', 'prompt_refine must pass --system-prompt')
+      local pr_sys = pr_call.argv[sp_idx + 1]
+      assert(vim.startswith(pr_sys, '# Role'), 'prompt_refine system prompt must strip YAML frontmatter and start at # Role')
+      assert(pr_sys:find('# Output contract', 1, true) ~= nil, 'prompt_refine system prompt must include body content')
+      assert(pr_sys:find('mode: primary', 1, true) == nil and pr_sys:find('model: openai/gpt-6.2-astra', 1, true) == nil,
+        'prompt_refine system prompt must not include frontmatter metadata')
+
+      -- 8) Per-mode pi arguments (`extra_args` and `default_args`) stay isolated per mode.
+      gpt.setup(vim.tbl_deep_extend('force', vim.deepcopy(user_cfg), {
+        cmd = mock_pi,
+        default_args = { '--no-session', '--no-tools' },
+        extra_args = { '--thinking', 'off' },
+        refine = {
+          extra_args = { '--model', 'refine-model' },
+        },
+        prompt_refine = {
+          default_args = { '--no-session' },
+          extra_args = { '--model', 'prompt-model', '--thinking', 'high' },
+        },
+        complete = {
+          extra_args = { '--model', 'complete-model' },
+        },
+      }))
+      write_spec({
+        chunks = {
+          { data = json_ev({ type = 'message_update', assistantMessageEvent = { type = 'text_delta', delta = 'ok' } }) },
+          { data = json_ev({ type = 'message_end', message = { role = 'assistant', stopReason = 'stop', content = {} } }) },
+        },
+      })
+
+      vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, { 'mode refine text' })
+      vim.api.nvim_win_set_cursor(0, { 1, 0 })
+      vim.cmd('normal! V')
+      gpt.refine()
+      assert(vim.wait(3000, function() return not gpt.is_running() end, 20), 'mode refine must finish')
+      local refine_argv = read_call().argv
+      assert(vim.deep_equal(
+        { unpack(refine_argv, 1, 6) },
+        { '--no-session', '--no-tools', '--thinking', 'off', '--model', 'refine-model' }
+      ), 'refine per-mode argv mismatch: ' .. vim.inspect(refine_argv))
+      assert(not vim.tbl_contains(refine_argv, 'prompt-model') and not vim.tbl_contains(refine_argv, 'complete-model'),
+        'refine must not receive other mode args')
+
+      vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, { 'mode prompt text' })
+      vim.api.nvim_win_set_cursor(0, { 1, 0 })
+      vim.cmd('normal! V')
+      gpt.prompt_refine({ extra_args = { '--verbose' } })
+      assert(vim.wait(3000, function() return not gpt.is_running() end, 20), 'mode prompt_refine must finish')
+      local pr_mode_argv = read_call().argv
+      assert(vim.deep_equal(
+        { unpack(pr_mode_argv, 1, 8) },
+        { '--no-session', '--thinking', 'off', '--model', 'prompt-model', '--thinking', 'high', '--verbose' }
+      ), 'prompt_refine per-mode argv mismatch: ' .. vim.inspect(pr_mode_argv))
+      assert(not vim.tbl_contains(pr_mode_argv, '--no-tools'), 'prompt_refine mode default_args must override global default_args')
+
+      vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, { 'hello ' })
+      vim.api.nvim_win_set_cursor(0, { 1, 6 })
+      gpt.complete()
+      assert(vim.wait(3000, function() return not gpt.is_running() end, 20), 'mode complete must finish')
+      local complete_argv = read_call().argv
+      assert(vim.deep_equal(
+        { unpack(complete_argv, 1, 6) },
+        { '--no-session', '--no-tools', '--thinking', 'off', '--model', 'complete-model' }
+      ), 'complete per-mode argv mismatch: ' .. vim.inspect(complete_argv))
+
+      -- Empty per-mode default_args `{}` clears default_args for that mode only.
+      gpt.setup({
+        cmd = mock_pi,
+        default_args = { '--no-session' },
+        prompt_refine = { default_args = {} },
+      })
+      assert(#gpt.get_config().prompt_refine.default_args == 0, 'setup must preserve empty mode default_args {}')
+      assert(vim.deep_equal(gpt.get_config().default_args, { '--no-session' }), 'mode default_args {} must not clear global default_args')
+      vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, { 'clear defaults test' })
+      vim.api.nvim_win_set_cursor(0, { 1, 0 })
+      vim.cmd('normal! V')
+      gpt.prompt_refine()
+      assert(vim.wait(3000, function() return not gpt.is_running() end, 20), 'prompt_refine {} defaults must finish')
+      assert(read_call().argv[1] == '--mode', 'prompt_refine with default_args = {} must omit default_args: ' .. vim.inspect(read_call().argv))
+
+      -- 9) system_prompt / system_prompt_file overrides and missing-file error handling.
+      gpt.setup({
+        cmd = mock_pi,
+        prompt_refine = { system_prompt = 'inline prompt refiner' },
+      })
+      vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, { 'override inline test' })
+      vim.api.nvim_win_set_cursor(0, { 1, 0 })
+      vim.cmd('normal! V')
+      gpt.prompt_refine()
+      assert(vim.wait(3000, function() return not gpt.is_running() end, 20), 'inline prompt_refine override must finish')
+      local inline_argv = read_call().argv
+      local inline_sp_idx
+      for i, arg in ipairs(inline_argv) do
+        if arg == '--system-prompt' then inline_sp_idx = i break end
+      end
+      assert(inline_sp_idx and inline_argv[inline_sp_idx + 1] == 'inline prompt refiner',
+        'inline system_prompt must override default prompt_refine system_prompt_file')
+
+      local hr_file = tmp_dir .. '/no_frontmatter_hr.md'
+      vim.fn.writefile({
+        'First section',
+        '---',
+        'Second section',
+      }, hr_file)
+      gpt.setup({
+        cmd = mock_pi,
+        refine = { system_prompt_file = hr_file },
+      })
+      vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, { 'hr preserve test' })
+      vim.api.nvim_win_set_cursor(0, { 1, 0 })
+      vim.cmd('normal! V')
+      gpt.refine()
+      assert(vim.wait(3000, function() return not gpt.is_running() end, 20), 'custom system_prompt_file refine must finish')
+      local hr_argv = read_call().argv
+      local hr_sp_idx
+      for i, arg in ipairs(hr_argv) do
+        if arg == '--system-prompt' then hr_sp_idx = i break end
+      end
+      assert(hr_sp_idx and hr_argv[hr_sp_idx + 1] == 'First section\n---\nSecond section',
+        'mid-document horizontal rule --- must be preserved when no leading frontmatter exists')
+
+      local missing_err
+      vim.notify = function(msg, level) missing_err = { msg, level } end
+      gpt.setup({
+        cmd = mock_pi,
+        prompt_refine = { system_prompt_file = tmp_dir .. '/does_not_exist.md' },
+      })
+      vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, { 'keep untouched' })
+      vim.api.nvim_win_set_cursor(0, { 1, 0 })
+      vim.cmd('normal! V')
+      local missing_job = gpt.prompt_refine()
+      vim.notify = orig_notify
+      vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes('<Esc>', true, false, true), 'nx', false)
+      assert(missing_job == nil, 'missing system_prompt_file must return nil')
+      assert(not gpt.is_running(), 'missing system_prompt_file must not start a job')
+      assert(missing_err and missing_err[1]:find('failed to read system_prompt_file', 1, true),
+        'missing system_prompt_file must notify error')
+      assert(missing_err[2] == vim.log.levels.ERROR, 'missing system_prompt_file error level mismatch')
+      assert(vim.deep_equal(vim.api.nvim_buf_get_lines(test_buf, 0, -1, false), { 'keep untouched' }),
+        'missing system_prompt_file must leave buffer untouched')
+      assert(#vim.api.nvim_buf_get_extmarks(test_buf, ns, 0, -1, {}) == 0,
+        'missing system_prompt_file must leave no extmarks')
+
+      -- 10) Embedded triple-backtick fence widening and custom complete cursor_marker wrapper.
+      gpt.setup(vim.tbl_extend('force', vim.deepcopy(user_cfg), { cmd = mock_pi }))
+      write_spec({
+        chunks = {
+          { data = json_ev({ type = 'message_update', assistantMessageEvent = { type = 'text_delta', delta = 'ok' } }) },
+          { data = json_ev({ type = 'message_end', message = { role = 'assistant', stopReason = 'stop', content = {} } }) },
+        },
+      })
+      vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, {
+        '```lua',
+        'print(1)',
+        '```',
+      })
+      vim.api.nvim_win_set_cursor(0, { 1, 0 })
+      vim.cmd('normal! V2j')
+      gpt.prompt_refine()
+      assert(vim.wait(3000, function() return not gpt.is_running() end, 20), 'fenced prompt_refine must finish')
+      assert(read_call().stdin == 'Refine the following prompt according to the ChatGPT Standard. Return prompt-only output.\n````\n```lua\nprint(1)\n```\n````',
+        'embedded triple-backtick content must widen outer fence to 4 backticks: ' .. vim.inspect(read_call().stdin))
+
+      gpt.setup(vim.tbl_deep_extend('force', vim.deepcopy(user_cfg), {
+        cmd = mock_pi,
+        complete = { cursor_marker = '<HERE>' },
+      }))
+      vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, { 'hello world' })
+      vim.api.nvim_win_set_cursor(0, { 1, 5 })
+      gpt.complete()
+      assert(vim.wait(3000, function() return not gpt.is_running() end, 20), 'custom marker complete must finish')
+      assert(read_call().stdin == 'Generate the most likely completion for overall context coherence, based on the context before and/or after the <HERE>.\n```\nhello<HERE> world\n```',
+        'custom cursor_marker must be substituted in both instruction and fenced context: ' .. vim.inspect(read_call().stdin))
+
+      -- 11) Floating top-right status popup opens with resolved pi target and auto-closes.
+      local function get_editor_floats()
+        local floats = {}
+        for _, w in ipairs(vim.api.nvim_list_wins()) do
+          local cfg = vim.api.nvim_win_get_config(w)
+          if cfg.relative == 'editor' then
+            local b = vim.api.nvim_win_get_buf(w)
+            floats[#floats + 1] = {
+              win = w,
+              cfg = cfg,
+              lines = vim.api.nvim_buf_get_lines(b, 0, -1, false),
+            }
+          end
+        end
+        return floats
+      end
+
+      local agent_dir = tmp_dir .. '/agent_dir'
+      vim.fn.mkdir(agent_dir, 'p')
+      vim.fn.writefile({
+        vim.json.encode({
+          defaultProvider = 'ths',
+          defaultModel = 'deepseek-v4.1-flash',
+          defaultThinkingLevel = 'high',
+        }),
+      }, agent_dir .. '/settings.json')
+
+      -- Default model/thinking resolved from settings.json; auto-closes after completion.
+      gpt.setup(vim.tbl_deep_extend('force', vim.deepcopy(user_cfg), {
+        cmd = mock_pi,
+        extra_args = { '--agent-dir', agent_dir },
+      }))
+      write_spec({
+        chunks = {
+          { data = json_ev({ type = 'message_start', message = { role = 'assistant', provider = 'ths', model = 'deepseek-v4.1-flash' } }) },
+          { data = json_ev({ type = 'message_update', assistantMessageEvent = { type = 'text_delta', delta = ' world' } }), delay = 0.08 },
+          { data = json_ev({ type = 'message_end', message = { role = 'assistant', stopReason = 'stop', content = {} } }) },
+        },
+      })
+      vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, { 'hello' })
+      vim.api.nvim_win_set_cursor(0, { 1, 5 })
+      gpt.complete()
+      local floats1 = get_editor_floats()
+      assert(#floats1 == 1, 'floating notice popup must open when complete() starts, got ' .. #floats1)
+      assert(floats1[1].cfg.anchor == 'NE' and floats1[1].cfg.focusable == false,
+        'floating notice must be non-focusable top-right (NE)')
+      assert(floats1[1].lines[1] == ' Running pi with ths/deepseek-v4.1-flash @high for your request. ',
+        'floating notice text mismatch: ' .. vim.inspect(floats1[1].lines))
+      assert(vim.wait(3000, function() return not gpt.is_running() end, 20), 'notice complete must finish')
+      assert(#get_editor_floats() == 0, 'floating notice popup must auto-close on completion')
+
+      -- Per-mode `--model provider/model:thinking` and `message_start` live update.
+      gpt.setup(vim.tbl_deep_extend('force', vim.deepcopy(user_cfg), {
+        cmd = mock_pi,
+        extra_args = { '--agent-dir', agent_dir },
+        refine = { extra_args = { '--model', 'openai-codex/gpt-6.2-astra:medium' } },
+        prompt_refine = { extra_args = { '--model', 'gpt-6.2-sol', '--thinking', 'low' } },
+      }))
+      write_spec({
+        chunks = {
+          { data = json_ev({ type = 'message_update', assistantMessageEvent = { type = 'text_delta', delta = 'refined' } }), delay = 0.08 },
+          { data = json_ev({ type = 'message_end', message = { role = 'assistant', stopReason = 'stop', content = {} } }) },
+        },
+      })
+      vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, { 'refine notice test' })
+      vim.api.nvim_win_set_cursor(0, { 1, 0 })
+      vim.cmd('normal! V')
+      gpt.refine()
+      local floats2 = get_editor_floats()
+      assert(#floats2 == 1 and floats2[1].lines[1] == ' Running pi with openai-codex/gpt-6.2-astra @medium for your request. ',
+        'refine notice text mismatch: ' .. vim.inspect(floats2))
+      assert(vim.wait(3000, function() return not gpt.is_running() end, 20), 'notice refine must finish')
+      assert(#get_editor_floats() == 0, 'refine notice popup must auto-close')
+
+      write_spec({
+        chunks = {
+          { data = json_ev({ type = 'message_start', message = { role = 'assistant', provider = 'openai-codex', model = 'gpt-6.2-sol' } }), delay = 0.05 },
+          { data = json_ev({ type = 'message_update', assistantMessageEvent = { type = 'text_delta', delta = 'refined prompt' } }), delay = 0.08 },
+          { data = json_ev({ type = 'message_end', message = { role = 'assistant', stopReason = 'stop', content = {} } }) },
+        },
+      })
+      vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, { 'prompt notice test' })
+      vim.api.nvim_win_set_cursor(0, { 1, 0 })
+      vim.cmd('normal! V')
+      gpt.prompt_refine()
+      local floats3_init = get_editor_floats()
+      assert(#floats3_init == 1 and floats3_init[1].lines[1] == ' Running pi with gpt-6.2-sol @low for your request. ',
+        'prompt_refine initial notice mismatch: ' .. vim.inspect(floats3_init))
+      assert(vim.wait(3000, function()
+        local fs = get_editor_floats()
+        return #fs == 1 and fs[1].lines[1] == ' Running pi with openai-codex/gpt-6.2-sol @low for your request. '
+      end, 10), 'message_start must update popup with resolved provider/model')
+      assert(vim.wait(3000, function() return not gpt.is_running() end, 20), 'notice prompt_refine must finish')
+      assert(#get_editor_floats() == 0, 'prompt_refine notice popup must auto-close')
+
+      -- Auto-close on cancel() and on error without blocking error notification.
+      write_spec({ sleep = 5, chunks = {} })
+      vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, { 'cancel notice' })
+      vim.api.nvim_win_set_cursor(0, { 1, 6 })
+      gpt.complete()
+      assert(#get_editor_floats() == 1, 'popup must be open before cancel')
+      assert(gpt.cancel() == true)
+      assert(#get_editor_floats() == 0, 'popup must auto-close on cancel()')
+
+      local notice_err
+      vim.notify = function(msg, level) notice_err = { msg, level } end
+      write_spec({
+        exit_code = 1,
+        chunks = {
+          { data = json_ev({ type = 'message_end', message = { role = 'assistant', stopReason = 'error', errorMessage = 'notice error test' } }), delay = 0.05 },
+        },
+      })
+      vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, { 'error notice' })
+      vim.api.nvim_win_set_cursor(0, { 1, 5 })
+      gpt.complete()
+      assert(#get_editor_floats() == 1, 'popup must open before error exit')
+      assert(vim.wait(3000, function() return not gpt.is_running() end, 20), 'notice error job must exit')
+      vim.notify = orig_notify
+      assert(#get_editor_floats() == 0, 'popup must auto-close on error exit')
+      assert(notice_err and notice_err[1]:find('notice error test', 1, true) and notice_err[2] == vim.log.levels.ERROR,
+        'error notification must still fire after popup auto-closes')
+
+      -- Disabled via notice.enabled = false.
+      gpt.setup(vim.tbl_deep_extend('force', vim.deepcopy(user_cfg), {
+        cmd = mock_pi,
+        notice = { enabled = false },
+      }))
+      write_spec({
+        chunks = {
+          { data = json_ev({ type = 'message_update', assistantMessageEvent = { type = 'text_delta', delta = 'ok' } }), delay = 0.05 },
+          { data = json_ev({ type = 'message_end', message = { role = 'assistant', stopReason = 'stop', content = {} } }) },
+        },
+      })
+      vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, { 'disabled notice' })
+      vim.api.nvim_win_set_cursor(0, { 1, 8 })
+      gpt.complete()
+      assert(#get_editor_floats() == 0, 'popup must not open when notice.enabled = false')
+      assert(vim.wait(3000, function() return not gpt.is_running() end, 20), 'disabled-notice job must finish')
+
+      -- 12) Model fallback / retry turn rolls back partial failed text, updates notice, and clears api_error.
+      local fallback_notifs = {}
+      vim.notify = function(msg, level) fallback_notifs[#fallback_notifs + 1] = { msg, level } end
+      gpt.setup(vim.tbl_deep_extend('force', vim.deepcopy(user_cfg), {
+        cmd = mock_pi,
+        extra_args = { '--agent-dir', agent_dir },
+      }))
+      write_spec({
+        chunks = {
+          { data = json_ev({ type = 'message_start', message = { role = 'assistant', provider = 'amr-link', model = 'deepseek-v4.1-flash' } }) },
+          { data = json_ev({ type = 'message_update', assistantMessageEvent = { type = 'text_delta', delta = 'partial bad ' } }) },
+          { data = json_ev({ type = 'message_end', message = { role = 'assistant', stopReason = 'error', errorMessage = 'upstream 503' } }) },
+          { data = json_ev({ type = 'message_start', message = { role = 'assistant', provider = 'minimax-cn', model = 'MiniMax-M3.1-Flash' } }), delay = 0.05 },
+          { data = json_ev({ type = 'message_update', assistantMessageEvent = { type = 'text_delta', delta = 'clean fallback output' } }), delay = 0.05 },
+          { data = json_ev({ type = 'message_end', message = { role = 'assistant', stopReason = 'stop', content = {} } }) },
+        },
+      })
+
+      vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, { 'source line', 'next line' })
+      vim.api.nvim_win_set_cursor(0, { 1, 0 })
+      vim.cmd('normal! V')
+      gpt.refine()
+      assert(vim.wait(3000, function()
+        local fs = get_editor_floats()
+        return #fs == 1 and fs[1].lines[1] == ' Running pi with minimax-cn/MiniMax-M3.1-Flash @high for your request. '
+      end, 10), 'refine fallback must update floating popup to fallback model and @high thinking')
+      assert(vim.wait(3000, function() return not gpt.is_running() end, 20), 'refine fallback must finish')
+      assert(#get_editor_floats() == 0, 'refine fallback popup must auto-close')
+      assert(vim.deep_equal(vim.api.nvim_buf_get_lines(test_buf, 0, -1, false), {
+        'source line',
+        '',
+        'clean fallback output',
+        'next line',
+      }), 'refine fallback must roll back partial failed text: ' .. vim.inspect(vim.api.nvim_buf_get_lines(test_buf, 0, -1, false)))
+      assert(#fallback_notifs == 0, 'refine fallback must not emit error notification: ' .. vim.inspect(fallback_notifs))
+
+      vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, { 'hello !' })
+      vim.api.nvim_win_set_cursor(0, { 1, 6 })
+      gpt.complete()
+      assert(vim.wait(3000, function()
+        local fs = get_editor_floats()
+        return #fs == 1 and fs[1].lines[1] == ' Running pi with minimax-cn/MiniMax-M3.1-Flash @high for your request. '
+      end, 10), 'complete fallback must update floating popup to fallback model and @high thinking')
+      assert(vim.wait(3000, function() return not gpt.is_running() end, 20), 'complete fallback must finish')
+      vim.notify = orig_notify
+      assert(#get_editor_floats() == 0, 'complete fallback popup must auto-close')
+      assert(vim.api.nvim_buf_get_lines(test_buf, 0, -1, false)[1] == 'hello clean fallback output!',
+        'complete fallback must roll back partial failed text: ' .. vim.inspect(vim.api.nvim_buf_get_lines(test_buf, 0, -1, false)))
+      assert(#fallback_notifs == 0, 'complete fallback must not emit error notification: ' .. vim.inspect(fallback_notifs))
     end
 
     local ok_gpt, err_gpt = xpcall(run_gpt_tests, debug.traceback)

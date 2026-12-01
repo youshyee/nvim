@@ -1,0 +1,6 @@
+{
+	"enabled": true,
+	"fallbacks": [
+		"minimax-cn/MiniMax-M3.1-Flash:high"
+	]
+}
