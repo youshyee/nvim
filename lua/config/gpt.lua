@@ -71,7 +71,7 @@ Rules:
     user_prompt = 'Refine the following prompt according to the ChatGPT Standard. Return prompt-only output.',
     -- Loaded lazily on demand (YAML frontmatter is stripped automatically).
     -- You can also set inline `system_prompt = [[...]]` instead of `system_prompt_file`.
-    system_prompt_file = '~/.config/opencode/agent/prompt_refiner.md',
+    system_prompt_file = CONFIG_LUA_DIR .. '/prompt_refiner.md',
   },
 
   complete = {
