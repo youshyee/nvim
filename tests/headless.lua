@@ -112,7 +112,7 @@ local function assertions()
   -- A bare count cannot detect a swap. Pin the membership instead.
   local plugin_names = {
     'antovim', 'auto-pairs', 'bclose.vim', 'bullets.vim', 'coc.nvim', 'colorschemes',
-    'copilot.vim', 'emmet-vim', 'fzf', 'fzf.vim', 'goyo.vim', 'gpt.nvim',
+    'copilot.lua', 'emmet-vim', 'fzf', 'fzf.vim', 'goyo.vim', 'gpt.nvim',
     'gruvbox', 'markdown-preview.nvim', 'molokai', 'rainbow', 'ranger.vim', 'suda.vim',
     'tabular', 'tcomment_vim', 'tokyonight.nvim', 'ultisnips', 'undotree', 'vim-airline',
     'vim-autoformat', 'vim-bookmarks', 'vim-closetag', 'vim-deus', 'vim-devicons',
@@ -338,7 +338,7 @@ local function assertions()
   end
   for _, name in ipairs({
     'goyo.vim', 'undotree', 'vim-maximizer', 'tcomment_vim', 'tabular',
-    'vim-autoformat', 'copilot.vim', 'suda.vim', 'vimspector',
+    'vim-autoformat', 'suda.vim', 'vimspector',
     'vim-easymotion', 'vim-floaterm', 'vim-sleuth',
   }) do
     assert(vim.g.plugs[name] and vim.g.plugs[name].on ~= nil, name .. ' should be deferred')
@@ -372,7 +372,8 @@ local function assertions()
   assert(vim.g.plugs['vim-bbye'] == nil and vim.g.plugs['terminus'] == nil and vim.g.plugs['vim-textobj-user'] == nil)
   assert(vim.fn.exists('*plug#load') == 1, 'vim-plug must expose plug#load for the lazy guards')
   assert(vim.fn.maparg('<C-g>p', 'n', false, true).callback ~= nil)
-  assert(vim.g.copilot_enabled == false and vim.g.copilot_no_tab_map == true)
+  assert(vim.g.copilot_enabled == nil and vim.g.copilot_no_tab_map == nil,
+    'copilot.vim globals must be gone; copilot.lua owns its own state')
   assert(vim.fn.maparg('<Tab>', 'i', false, true).rhs == 'v:lua.CocTab()', 'Coc owns insert Tab')
 
   -- airline owns 'statusline'; coc.lua must not try to prepend to it.
@@ -1217,16 +1218,20 @@ local function assertions()
     vim.g.table_mode_verbose = verbose
     vim.cmd('silent! bwipeout! ' .. buf)
   end
-  -- Copilot is lazy: the mapping must not reference a missing autoload function.
+  -- Copilot is copilot.lua: ghost text comes from its own LSP client, so there
+  -- is no <M-CR> shim to break and no VimEnter hook that must fire. Pin the
+  -- configuration that actually makes suggestions appear.
   do
-    local m = vim.fn.maparg('<M-CR>', 'i', false, true)
-    assert(m.callback ~= nil, '<M-CR> must be a Lua callback, not a copilot#Accept() expr string')
-    assert(m.rhs == nil or m.rhs == '', '<M-CR> must not map straight to copilot#Accept')
-    assert(m.expr == 1)
-    assert(vim.g.loaded_copilot == nil, 'copilot must stay unloaded at startup')
-    local ok, result = pcall(m.callback)
-    assert(ok, '<M-CR> callback must never throw E117')
-    assert(type(result) == 'string', '<M-CR> callback must return a string')
+    local copilot_config = require('copilot.config')
+    assert(require('copilot').setup_done == true, 'copilot.lua setup must run at startup')
+    assert(copilot_config.suggestion.enabled == true, 'copilot suggestions must stay enabled')
+    assert(copilot_config.suggestion.auto_trigger == true,
+      'suggestion.auto_trigger must stay on: it is what makes ghost text appear without a keypress')
+    assert(copilot_config.suggestion.keymap.accept == '<M-CR>', 'accept must stay <M-CR>')
+    assert(copilot_config.filetypes.markdown == false and copilot_config.filetypes.tex == false,
+      'prose filetypes stay opted out')
+    assert(copilot_config.panel.enabled == false, 'panel stays disabled so <M-CR> means accept only')
+    assert(vim.g.loaded_copilot == nil, 'github/copilot.vim must not be loaded anymore')
   end
 
   -- (5) Performance & modern Neovim 0.12 improvements.

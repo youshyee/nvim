@@ -52,71 +52,8 @@ g.coc_global_extensions = {
 if vim.fn.executable('prettier') == 1 then
   table.insert(g.coc_global_extensions, 'coc-prettier')
 end
--- Keep completion navigation deterministic: Coc owns <Tab>, while
--- Copilot is available on an explicit key that does not collide with snippets.
-g.copilot_enabled = false
-g.copilot_no_tab_map = true
-g.copilot_filetypes = { md = false, tex = false, csv = false }
--- copilot.vim 1.38.0 (git 25f7397) ships `dist/language-server.js` as
--- CommonJS: 44 `require(` calls, zero `import`. Node 22+ decides a bare `.js`
--- file's module type from the *nearest* package.json, and the nearest one for
--- `plugged/copilot.vim/dist/` used to be `~/package.json`, which declares
--- `"type": "module"` (it is there for @hyperbrowser/agent). Measured on node
--- 26.13.0: without a marker the agent exits 1 with
---   ReferenceError: require is not defined in ES module scope, you can use import instead
---   This file is being treated as an ES module because it has a '.js' file
---   extension and '/home/youshyee/package.json' contains "type": "module".
--- and `:Copilot status` then says "Copilot: Process exited with status 1".
--- With the marker below, node starts the same file normally: `node
--- dist/language-server.js --stdio` no longer exits 1 (it stays up speaking
--- LSP), and `:Copilot status` prints the enable/disable state instead.
--- `--experimental-default-type=commonjs` is gone in node 26 ("bad option"),
--- and renaming to `.cjs` would miss the plugin's hard-coded
--- `dist/language-server.js` path, so a package.json beside the agent is the
--- only lever. That file is untracked in the plugin clone (PlugClean, or a
--- reinstall, drops it), so re-assert it on startup when it is missing.
--- Nothing here makes Copilot work without auth: `g:copilot_enabled` stays
--- false, so the agent starts and reports "Disabled globally".
-local copilot_dist = vim.fn.stdpath('config') .. '/plugged/copilot.vim/dist'
-if
-  vim.fn.filereadable(copilot_dist .. '/language-server.js') == 1
-  and vim.fn.filereadable(copilot_dist .. '/package.json') == 0
-then
-  local ok_marker, marker_err = pcall(vim.fn.writefile, { '{"type":"commonjs"}' }, copilot_dist .. '/package.json')
-  if not ok_marker then
-    vim.notify('could not pin copilot dist package.json: ' .. tostring(marker_err), vim.log.levels.WARN)
-  end
-end
--- Copilot is deferred (`on = 'Copilot'`), so `copilot#Accept()` does not exist
--- until the plugin is loaded. A plain expr mapping to that function throws
--- E117 on first use. This callback loads the plugin on first key press (the
--- documented vim-plug API) and only falls back to the literal <M-CR> keycode —
--- with no error — if the load genuinely fails.
-local function copilot_accept()
-  local ok, result = pcall(vim.fn['copilot#Accept'], '')
-  if not ok and vim.fn.exists('*copilot#Accept') == 0 then
-    -- `plug#load` was itself pcall'ed and its failure discarded: when the plugin
-    -- is missing from `plugged/` every <M-CR> silently inserted a literal key.
-    -- Report the load failure once, then fall back to the literal key.
-    local loaded = pcall(vim.fn['plug#load'], 'copilot.vim')
-    if not loaded then
-      vim.notify('Copilot is not installed/loadable: run :PlugInstall (copilot.vim)',
-        vim.log.levels.WARN)
-    else
-      ok, result = pcall(vim.fn['copilot#Accept'], '')
-    end
-  end
-  if ok and type(result) == 'string' then
-    return result
-  end
-  return vim.api.nvim_replace_termcodes('<M-CR>', true, false, true)
-end
-vim.keymap.set('i', '<M-CR>', copilot_accept, {
-  expr = true,
-  replace_keycodes = false,
-  silent = true,
-  desc = 'Accept Copilot suggestion',
-})
+-- Copilot is configured in lua/config/copilot.lua (copilot.lua). It owns its
+-- own keymaps on attach, so no global <M-CR> shim is needed here anymore.
 
 g.EasyMotion_do_mapping = 0
 g.EasyMotion_do_shade = 0

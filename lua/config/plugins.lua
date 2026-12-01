@@ -56,7 +56,7 @@ local plugins = {
   'gcmt/wildfire.vim',
   'tpope/vim-surround',
   'svermeulen/vim-subversive',
-  { repo = 'github/copilot.vim', opts = { on = 'Copilot' } },
+  'zbirenbaum/copilot.lua',
   { repo = 'tpope/vim-sleuth', opts = { on = 'Sleuth' } },
   'sheerun/vim-polyglot',
   'airblade/vim-rooter',
@@ -159,3 +159,4 @@ require('config.plugin_settings')
 require('config.coc')
 require('config.whichkey')
 require('config.extras')
+require('config.copilot')
