@@ -52,8 +52,6 @@ g.coc_global_extensions = {
 if vim.fn.executable('prettier') == 1 then
   table.insert(g.coc_global_extensions, 'coc-prettier')
 end
--- Copilot is configured in lua/config/copilot.lua (copilot.lua). It owns its
--- own keymaps on attach, so no global <M-CR> shim is needed here anymore.
 
 g.EasyMotion_do_mapping = 0
 g.EasyMotion_do_shade = 0

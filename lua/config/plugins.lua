@@ -55,7 +55,7 @@ local plugins = {
   'gcmt/wildfire.vim',
   'tpope/vim-surround',
   'svermeulen/vim-subversive',
-  'zbirenbaum/copilot.lua',
+  'github/copilot.vim',
   { repo = 'tpope/vim-sleuth', opts = { on = 'Sleuth' } },
   'sheerun/vim-polyglot',
   'airblade/vim-rooter',
