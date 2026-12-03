@@ -40,7 +40,7 @@ _G.Show_documentation = function()
       vim.notify('No help entry for ' .. word .. ': ' .. tostring(err), vim.log.levels.WARN)
     end
   else
-    pcall(vim.fn['CocAction'], 'doHover')
+    pcall(vim.fn['CocActionAsync'], 'doHover')
   end
 end
 
@@ -53,15 +53,15 @@ map({ 'x', 'o' }, 'if', '<Plug>(coc-funcobj-i)', { remap = true })
 map({ 'x', 'o' }, 'af', '<Plug>(coc-funcobj-a)', { remap = true })
 
 vim.api.nvim_create_user_command('Format', function()
-  local ok, err = pcall(vim.fn['CocAction'], 'format')
+  local ok, err = pcall(vim.fn['CocActionAsync'], 'format')
   if not ok then vim.notify('CoC Format failed: ' .. tostring(err), vim.log.levels.WARN) end
 end, {})
 vim.api.nvim_create_user_command('Fold', function(opts)
-  local ok, err = pcall(vim.fn['CocAction'], 'fold', unpack(opts.fargs))
+  local ok, err = pcall(vim.fn['CocActionAsync'], 'fold', unpack(opts.fargs))
   if not ok then vim.notify('CoC Fold failed: ' .. tostring(err), vim.log.levels.WARN) end
 end, { nargs = '?' })
 vim.api.nvim_create_user_command('OR', function()
-  local ok, err = pcall(vim.fn['CocAction'], 'runCommand', 'editor.action.organizeImport')
+  local ok, err = pcall(vim.fn['CocActionAsync'], 'runCommand', 'editor.action.organizeImport')
   if not ok then vim.notify('CoC OrganizeImport failed: ' .. tostring(err), vim.log.levels.WARN) end
 end, {})
 local coc_group = vim.api.nvim_create_augroup('youshyee_coc', { clear = true })
@@ -74,10 +74,9 @@ vim.api.nvim_create_autocmd('CursorHold', {
     pcall(vim.fn['CocActionAsync'], 'highlight')
   end,
 })
-g.snips_author = 'Xinyu Yang'
--- The previous `vim.opt.statusline:prepend("%{coc#status()}…")` was dead code:
--- airline replaces 'statusline' wholesale with %!airline#statusline(1), and its
--- whitelisted `coc` extension already renders coc status/current function.
+-- No `vim.opt.statusline:prepend("%{coc#status()}…")`: the statusline is a
+-- deliberately static, expression-free string, so a `%{...}` part would be
+-- re-evaluated on every redraw.
 
 -- VimL wrapper so :call Show_documentation() and exists('*Show_documentation') keep working.
 vim.cmd([[

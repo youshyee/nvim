@@ -12,17 +12,6 @@ local plugmap = function(mode, lhs, rhs, opts)
 end
 
 -- Plugin options previously sourced from plugconfig/*.vim.
--- Core airline_theme, airline_powerline_fonts, and airline_extensions are set
--- before plug#end() in lua/config/plugins.lua so airline initializes once with
--- the final settings.
-g.airline_section_x = '%{ScrollStatus()} '
-local ok, value = pcall(vim.fn['airline#section#create_right'], { 'filetype' })
-if ok then g.airline_section_y = value end
-ok, value = pcall(vim.fn['airline#section#create'], {
-  '%#__accent_bold#%3l%#__restore__#/%L', ' ',
-  '%#__accent_bold#%3v%#__restore__#/%3{virtcol("$") - 1}',
-})
-if ok then g.airline_section_z = value end
 
 g.bullets_enabled_file_types = { 'markdown', 'text', 'gitcommit', 'scratch' }
 g.bullets_mapping_leader = 'z'
@@ -81,22 +70,6 @@ for key, command in pairs({
   map('n', key, ':' .. command .. '<CR>', { silent = true, desc = command })
   map('t', key, '<C-\\><C-n>:' .. command .. '<CR>', { silent = true, desc = command })
 end
-
--- Lazy-load bridge for vimspector functions invoked from which-key.
-vim.api.nvim_create_user_command('VimspectorCall', function(opts)
-  if vim.g.loaded_vimpector ~= 1 then
-    local ok_load, err = pcall(vim.fn['plug#load'], 'vimspector')
-    if not ok_load then
-      vim.notify('Failed to load vimspector: ' .. tostring(err), vim.log.levels.ERROR)
-      return
-    end
-  end
-  local fn_name = 'vimspector#' .. opts.args
-  local ok_call, call_err = pcall(vim.fn[fn_name])
-  if not ok_call then
-    vim.notify('vimspector#' .. opts.args .. ' failed: ' .. tostring(call_err), vim.log.levels.ERROR)
-  end
-end, { nargs = 1, desc = 'Lazy-load vimspector and call vimspector#<fn>()' })
 
 -- Smart split-preserving buffer delete (replaces raw :bdelete in <Space>q).
 vim.api.nvim_create_user_command('BufDelete', function(opts)
@@ -157,9 +130,8 @@ g.fzf_colors = {
   header = { 'fg', 'Comment' },
 }
 
-local function fzf_preview(opts, position)
-  if position then return vim.fn['fzf#vim#with_preview'](opts, position) end
-  return vim.fn['fzf#vim#with_preview'](opts)
+local function fzf_preview(...)
+  return vim.fn['fzf#vim#with_preview'](...)
 end
 vim.api.nvim_create_user_command('Files', function(opts)
   vim.fn['fzf#vim#files'](opts.args, fzf_preview({ options = { '--layout=reverse', '--inline-info' } }), opts.bang and 1 or 0)
@@ -241,10 +213,6 @@ cmd('n', '\\h', 'GitGutterPreviewHunk')
 cmd('n', '\\-', 'GitGutterPrevHunk')
 cmd('n', '\\=', 'GitGutterNextHunk')
 
-g.goyo_width = 120
-g.goyo_linenr = 10
-g.goyo_height = '90%'
-
 g.mkdp_auto_start = 0
 g.mkdp_auto_close = 1
 g.mkdp_refresh_slow = 0
@@ -311,12 +279,7 @@ g.tcomment_maps = 0
 map({ 'n', 'v', 'o' }, 'z/', ':TComment<CR>')
 cmd('n', 'z;', 'TCommentRight')
 
-g.UltiSnipsListSnippets = '<c-x><c-s>'
 g.tex_flavor = 'latex'
-g.UltiSnipsExpandTrigger = '<C-l>'
-g.UltiSnipsJumpForwardTrigger = '<C-j>'
-g.UltiSnipsJumpBackwardTrigger = '<c-k>'
-g.UltiSnipsSnippetDirectories = { 'UltiSnips' }
 
 g.undotree_DiffAutoOpen = 1
 g.undotree_SetFocusWhenToggle = 1
@@ -337,7 +300,7 @@ g.bookmark_center = 1
 g.bookmark_auto_close = 1
 g.bookmark_location_list = 1
 
-g.vimtex_view_general_viewer = 'zathura'
+g.vimtex_view_general_viewer = vim.fn.executable('zathura') == 1 and 'zathura' or 'xdg-open'
 g.vimtex_mappings_enabled = 0
 g.vimtex_text_obj_enabled = 1
 g.vimtex_motion_enabled = 1

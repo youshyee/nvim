@@ -33,8 +33,8 @@ map(ALL, 'U', ':redo<CR>', { desc = 'Redo' })
 
 -- Window navigation. master:key.vim mapped Insert-mode <C-h/j/k/l> as well
 -- (init.vim then overrode <C-j>/<C-k> with completion navigation). A plugin's
--- buffer-local map (auto-pairs' <C-h> delete, UltiSnips' <C-l> expand) still
--- outranks these globals, exactly as on master.
+-- buffer-local map (auto-pairs' <C-h> delete) still outranks these globals,
+-- exactly as on master.
 for _, direction in ipairs({ 'h', 'j', 'k', 'l' }) do
   map('n', '<C-' .. direction .. '>', '<C-w>' .. direction, { desc = 'Go to ' .. direction .. ' window' })
   map('t', '<C-' .. direction .. '>', '<C-\\><C-n><C-w>' .. direction, { desc = 'Go to ' .. direction .. ' window' })
@@ -48,8 +48,6 @@ map('t', '<C-n>', '<C-\\><C-n>', { desc = 'Leave terminal mode' })
 -- plugin happened to install a map. Restored as recursive aliases: coc's popup
 -- handlers are global expr maps (`inoremap <silent><expr> <C-n> …`), so a
 -- non-recursive rhs would skip them and fall back to builtin completion.
--- UltiSnips' `<buffer><nowait>` snippet-jump maps still win while a snippet is
--- active, because a buffer-local map outranks a global one.
 map('i', '<C-j>', '<C-n>', { remap = true, desc = 'Next completion item' })
 map('i', '<C-k>', '<C-p>', { remap = true, desc = 'Previous completion item' })
 
@@ -77,7 +75,7 @@ map(ALL, 'N', 'Nzzzv', { desc = 'Previous search result' })
 -- master:functions.vim: noremap <C-R> :call CompileRunGcc()<CR>
 map(ALL, '<C-r>', ':call CompileRunGcc()<CR>', { desc = 'Compile/run current file' })
 
--- Use display-aware vertical movement for wrapped text. Completion and
--- UltiSnips retain their documented insert-mode keys without overlap.
+-- Use display-aware vertical movement for wrapped text. Completion retains its
+-- documented insert-mode keys without overlap.
 map('n', 'j', 'gj', { desc = 'Display-aware down movement' })
 map('n', 'k', 'gk', { desc = 'Display-aware up movement' })

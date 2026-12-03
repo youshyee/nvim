@@ -7,8 +7,8 @@ local function rhs(mode, lhs)
 end
 
 -- maparg() returns the buffer-local entry first when one exists (auto-pairs'
--- <C-h> delete, UltiSnips' <C-l> expand). For entries that must exist globally
--- the buffer-local one has to be skipped explicitly.
+-- <C-h> delete). For entries that must exist globally the buffer-local one has
+-- to be skipped explicitly.
 local function global_rhs(mode, lhs)
   for _, m in ipairs(vim.api.nvim_get_keymap(mode)) do
     -- nvim_get_keymap normalises control keys to upper case (<C-H>), so
@@ -112,15 +112,15 @@ local function assertions()
   -- A bare count cannot detect a swap. Pin the membership instead.
   local plugin_names = {
     'antovim', 'auto-pairs', 'bclose.vim', 'bullets.vim', 'coc.nvim', 'colorschemes',
-    'copilot.lua', 'emmet-vim', 'fzf', 'fzf.vim', 'goyo.vim',
+    'copilot.lua', 'emmet-vim', 'fzf', 'fzf.vim',
     'gruvbox', 'markdown-preview.nvim', 'molokai', 'rainbow', 'ranger.vim', 'suda.vim',
-    'tabular', 'tcomment_vim', 'tokyonight.nvim', 'ultisnips', 'undotree', 'vim-airline',
+    'tabular', 'tcomment_vim', 'tokyonight.nvim', 'undotree',
     'vim-autoformat', 'vim-bookmarks', 'vim-closetag', 'vim-deus', 'vim-devicons',
     'vim-dracula', 'vim-easymotion', 'vim-eunuch', 'vim-floaterm', 'vim-fugitive',
     'vim-gitgutter', 'vim-markdown-toc', 'vim-maximizer', 'vim-pdf', 'vim-polyglot',
-    'vim-repeat', 'vim-rooter', 'vim-scrollstatus', 'vim-sleuth', 'vim-snippets',
+    'vim-repeat', 'vim-rooter',
     'vim-speeddating', 'vim-startify', 'vim-subversive', 'vim-surround', 'vim-table-mode',
-    'vim-visual-multi', 'vim-which-key', 'vimspector', 'vimtex', 'wildfire.vim',
+    'vim-visual-multi', 'vim-which-key', 'vimtex', 'wildfire.vim',
   }
   do
     local names = vim.tbl_keys(vim.g.plugs)
@@ -132,7 +132,7 @@ local function assertions()
         .. ', unexpected ' .. vim.inspect(vim.tbl_filter(function(n)
           return not vim.tbl_contains(plugin_names, n) end, names)))
   end
-  for _, name in ipairs({ 'fzf', 'coc.nvim', 'vimspector', 'markdown-preview.nvim', 'vim-visual-multi' }) do
+  for _, name in ipairs({ 'fzf', 'coc.nvim', 'markdown-preview.nvim', 'vim-visual-multi' }) do
     assert(vim.g.plugs[name] and vim.fn.isdirectory(vim.g.plugs[name].dir) == 1, name .. ' plugin missing')
   end
   assert(vim.fn.type(vim.g.plugs.fzf['do']) == 2)
@@ -170,8 +170,8 @@ local function assertions()
   assert(vim.fn.maparg('<C-k>', 'i', false, true).noremap == 0, '<C-k> must be recursive (remap)')
   assert(vim.fn.maparg('<C-j>', 'i', false, true).desc == 'Next completion item')
   assert(vim.fn.maparg('<C-k>', 'i', false, true).desc == 'Previous completion item')
-  -- Buffer-local maps still take precedence: a buffer-local <C-j> hides the global one
-  -- (this is exactly how UltiSnips installs <buffer><nowait> snippet-jump maps).
+  -- Buffer-local maps still take precedence: a buffer-local <C-j> hides the global
+  -- one (this is how auto-pairs overrides insert <C-h>, for example).
   vim.api.nvim_buf_set_keymap(0, 'i', '<C-j>', '<C-R>=1<CR>', { noremap = true, silent = true })
   do
     local bj = vim.fn.maparg('<C-j>', 'i', false, true)
@@ -228,16 +228,11 @@ local function assertions()
   vim.cmd('silent only')
 
   -- Plugin settings that are measured to matter.
-  assert(vim.g.airline_theme == 'gruvbox' and vim.g.rainbow_active == 1)
+  assert(vim.g.rainbow_active == 1)
   assert(vim.g.AutoPairsMapSpace == 0)
   -- Plugin globals whose loss changes user-visible behaviour but that nothing
-  -- else observes: snippet triggers, gitgutter's suppression of its own maps and
-  -- signs, polyglot's python highlighting, which-key's normal-mode trigger.
-  assert(vim.g.UltiSnipsExpandTrigger == '<C-l>' and vim.g.UltiSnipsJumpForwardTrigger == '<C-j>'
-      and vim.g.UltiSnipsJumpBackwardTrigger == '<c-k>',
-    'UltiSnips triggers must stay <C-l>/<C-j>/<c-k> (got '
-      .. tostring(vim.g.UltiSnipsExpandTrigger) .. '/' .. tostring(vim.g.UltiSnipsJumpForwardTrigger)
-      .. '/' .. tostring(vim.g.UltiSnipsJumpBackwardTrigger) .. ')')
+  -- else observes: gitgutter's suppression of its own maps and signs, polyglot's
+  -- python highlighting, which-key's normal-mode trigger.
   assert(vim.g.gitgutter_map_keys == 0 and vim.g.gitgutter_signs == 0,
     'gitgutter must not install its own maps/signs (map_keys=' .. tostring(vim.g.gitgutter_map_keys)
       .. ', signs=' .. tostring(vim.g.gitgutter_signs) .. ')')
@@ -292,7 +287,7 @@ local function assertions()
   -- Deferred plugins expose vim-plug command shims and keep their trigger.
   -- GitGutter and table-mode are deliberately NOT in this list any more: both
   -- are eager (master parity), see the assertions below.
-  for _, command in ipairs({ 'Goyo', 'UndotreeToggle', 'MaximizerToggle', 'TComment', 'Tabularize', 'Autoformat' }) do
+  for _, command in ipairs({ 'UndotreeToggle', 'MaximizerToggle', 'TComment', 'Tabularize', 'Autoformat' }) do
     assert(vim.fn.exists(':' .. command) == 2, command .. ' deferred command shim')
   end
   -- GitGutter must be EAGER: lazy loading made the first `\h` press a no-op.
@@ -337,9 +332,9 @@ local function assertions()
     -- the file, after the bare-map guard has inspected the startup map set.
   end
   for _, name in ipairs({
-    'goyo.vim', 'undotree', 'vim-maximizer', 'tcomment_vim', 'tabular',
-    'vim-autoformat', 'suda.vim', 'vimspector',
-    'vim-easymotion', 'vim-floaterm', 'vim-sleuth',
+    'undotree', 'vim-maximizer', 'tcomment_vim', 'tabular',
+    'vim-autoformat', 'suda.vim',
+    'vim-easymotion', 'vim-floaterm',
   }) do
     assert(vim.g.plugs[name] and vim.g.plugs[name].on ~= nil, name .. ' should be deferred')
   end
@@ -349,8 +344,6 @@ local function assertions()
   }) do
     assert(vim.g.plugs[name] and vim.g.plugs[name]['for'] ~= nil, name .. ' should be ft-deferred')
   end
-  assert(vim.g.loaded_vimpector == nil, 'vimspector must stay unloaded at startup')
-  assert(vim.fn.exists(':VimspectorCall') == 2, ':VimspectorCall bridge must exist')
   for _, key in ipairs({ '<F1>', '<F2>', '<F3>', '<F4>' }) do
     assert(rhs('n', key) ~= nil and rhs('t', key) ~= nil, 'floaterm key ' .. key .. ' must be mapped in n and t modes')
   end
@@ -386,10 +379,11 @@ local function assertions()
     'copilot.vim globals must be gone; copilot.lua owns its own state')
   assert(vim.fn.maparg('<Tab>', 'i', false, true).rhs == 'v:lua.CocTab()', 'Coc owns insert Tab')
 
-  -- airline owns 'statusline'; coc.lua must not try to prepend to it.
-  -- (airline installs a per-window value, e.g. %!airline#statusline(2).)
-  assert(vim.o.statusline:match('^%%!airline#statusline%(%-?%d+%)$') ~= nil,
-    'airline owns statusline, got: ' .. vim.o.statusline)
+  -- 'statusline' must stay static: `%{...}`/`%!...` parts are re-evaluated on
+  -- every redraw, which is the cost removing vim-airline targeted.
+  assert(vim.o.statusline ~= '' and vim.o.statusline:find('%{', 1, true) == nil
+      and vim.o.statusline:find('%!', 1, true) == nil,
+    'statusline must be static, got: ' .. vim.o.statusline)
 
   local path = vim.api.nvim_buf_get_name(0)
   vim.bo.filetype = 'markdown'
@@ -534,6 +528,29 @@ local function assertions()
     vim.fn.delete(md)
   end
 
+  -- The zsh branch: :RunFile on a zsh buffer must launch zsh, not bash.
+  do
+    local zshf = vim.fn.tempname() .. '.zsh'
+    vim.fn.writefile({ 'echo ok' }, zshf)
+    vim.cmd('silent! edit! ' .. vim.fn.fnameescape(zshf))
+    vim.bo.filetype = 'zsh'
+    local calls = {}
+    local real = vim.cmd
+    vim.cmd = function(c, ...)
+      if type(c) == 'string' then calls[#calls + 1] = c else return real(c, ...) end
+    end
+    local ok = pcall(CompileRunGcc)
+    vim.cmd = real
+    assert(ok, 'CompileRunGcc on zsh must not raise')
+    local ran_zsh = false
+    for _, c in ipairs(calls) do
+      if c:find('^terminal zsh ') then ran_zsh = true end
+    end
+    assert(ran_zsh, 'zsh :RunFile must run terminal zsh (commands seen: ' .. table.concat(calls, ',') .. ')')
+    vim.cmd('silent! bwipeout! ' .. vim.api.nvim_get_current_buf())
+    vim.fn.delete(zshf)
+  end
+
   -- :RunFile on a filetype with no branch must notify, not error or spawn a job.
   do
     local other = vim.fn.tempname() .. '.conf'
@@ -607,18 +624,16 @@ local function assertions()
   assert(rhs('i', '<C-Space>') == 'v:lua.CocRefresh()',
     'insert <C-Space> must call CocRefresh (got ' .. tostring(rhs('i', '<C-Space>')) .. ')')
   -- Global insert/terminal window-navigation maps. A plugin's buffer-local map
-  -- (auto-pairs' <C-h>, UltiSnips' <C-l>) outranks the global one, so only the
-  -- global entry is asserted here; its absence would leave Normal-mode-only nav.
+  -- (auto-pairs' <C-h>) outranks the global one, so only the global entry is
+  -- asserted here; its absence would leave Normal-mode-only nav.
   -- Neovim stores control keys upper-cased (<C-N>), so compare case-insensitively.
   local function same_map(a, b)
     return type(a) == 'string' and a:lower() == b:lower()
   end
   assert(same_map(global_rhs('i', '<C-h>'), '<C-\\><C-n><C-w>h'),
     'global insert <C-h> must leave insert and go to the h window (got ' .. tostring(global_rhs('i', '<C-h>')) .. ')')
-  -- insert <C-l> deliberately not asserted: UltiSnips installs its own GLOBAL
-  -- expand trigger on that key, which shadows the config's nav map (measured:
-  -- the only global i <C-l> is <C-R>=UltiSnips#ExpandSnippet()<CR>), so the
-  -- config line has no observable effect and its deletion cannot be caught.
+  assert(same_map(global_rhs('i', '<C-l>'), '<C-\\><C-n><C-w>l'),
+    'global insert <C-l> must leave insert and go to the l window (got ' .. tostring(global_rhs('i', '<C-l>')) .. ')')
   assert(same_map(global_rhs('t', '<C-n>'), '<C-\\><C-n>'),
     'global terminal <C-n> must leave terminal mode (got ' .. tostring(global_rhs('t', '<C-n>')) .. ')')
 
@@ -787,36 +802,36 @@ local function assertions()
   end
 
   -- Bodies of the user commands that need no live service. `vim.cmd` and
-  -- `vim.fn.CocAction` are real functions and can be swapped for recorders,
+  -- `vim.fn.CocActionAsync` are real functions and can be swapped for recorders,
   -- which turns "was this command registered" into "does it do anything".
   do
     local calls = {}
-    local real_coc = vim.fn.CocAction
-    vim.fn.CocAction = function(...) calls[#calls + 1] = { n = select('#', ...), ... } end
+    local real_coc = vim.fn.CocActionAsync
+    vim.fn.CocActionAsync = function(...) calls[#calls + 1] = { n = select('#', ...), ... } end
     local ok_format, ok_fold, ok_or = pcall(vim.cmd, 'Format'), pcall(vim.cmd, 'Fold'),
       pcall(vim.cmd, 'OR')
-    vim.fn.CocAction = real_coc
+    vim.fn.CocActionAsync = real_coc
     assert(ok_format and ok_fold and ok_or, ':Format/:Fold/:OR must not raise')
     -- key = "<action>:<first arg or nil>" so a dropped argument is caught too.
     local as_set = {}
     for _, c in ipairs(calls) do as_set[tostring(c[1]) .. ':' .. tostring(c[2])] = true end
-    assert(as_set['format'] or as_set['format:nil'], ':Format must call CocAction format (got ' .. vim.inspect(calls) .. ')')
-    assert(as_set['fold:nil'], ':Fold must call CocAction fold (got ' .. vim.inspect(calls) .. ')')
+    assert(as_set['format'] or as_set['format:nil'], ':Format must call CocActionAsync format (got ' .. vim.inspect(calls) .. ')')
+    assert(as_set['fold:nil'], ':Fold must call CocActionAsync fold (got ' .. vim.inspect(calls) .. ')')
     assert(as_set['runCommand:editor.action.organizeImport'],
-      ':OR must call CocAction runCommand (got ' .. vim.inspect(calls) .. ')')
+      ':OR must call CocActionAsync runCommand (got ' .. vim.inspect(calls) .. ')')
   end
 
   -- Show_documentation: the help branch is covered earlier; the doHover branch
-  -- (any non-vim/help filetype) must call CocAction, not raise.
+  -- (any non-vim/help filetype) must call CocActionAsync, not raise.
   do
     local calls = {}
-    local real = vim.fn.CocAction
-    vim.fn.CocAction = function(...) calls[#calls + 1] = { ... } end
+    local real = vim.fn.CocActionAsync
+    vim.fn.CocActionAsync = function(...) calls[#calls + 1] = { ... } end
     local ok = pcall(vim.cmd, 'call Show_documentation()')
-    vim.fn.CocAction = real
+    vim.fn.CocActionAsync = real
     assert(ok, ':Show_documentation must not raise outside a vim/help buffer')
     assert(type(calls[1]) == 'table' and calls[1][1] == 'doHover',
-      ':Show_documentation must call CocAction doHover (got ' .. vim.inspect(calls) .. ')')
+      ':Show_documentation must call CocActionAsync doHover (got ' .. vim.inspect(calls) .. ')')
   end
 
   -- CursorHold must refresh coc highlighting (its body was previously unrun).
@@ -889,9 +904,14 @@ local function assertions()
   -- two autoload entry points instead of opening the picker UI.
   do
     local calls = {}
-    local real_files, real_grep = vim.fn['fzf#vim#files'], vim.fn['fzf#vim#grep']
+    local preview_calls = {}
+    local real_files, real_grep, real_preview = vim.fn['fzf#vim#files'], vim.fn['fzf#vim#grep'], vim.fn['fzf#vim#with_preview']
     vim.fn['fzf#vim#files'] = function(arg) calls[#calls + 1] = { kind = 'files', arg = arg } end
     vim.fn['fzf#vim#grep'] = function(cmd) calls[#calls + 1] = { kind = 'grep', cmd = cmd } end
+    vim.fn['fzf#vim#with_preview'] = function(...)
+      preview_calls[#preview_calls + 1] = { n = select('#', ...), ... }
+      return real_preview(...)
+    end
     local ok_files, ok_rg, ok_rg_upper = pcall(vim.cmd, 'Files'), pcall(vim.cmd, 'Rg foo'),
       pcall(vim.cmd, 'RG bar')
     -- :GGrep happy path needs a real work tree; build a throwaway one.
@@ -905,13 +925,15 @@ local function assertions()
     vim.cmd('cd ' .. vim.fn.fnameescape(repo))
     local ok_ggrep = pcall(vim.cmd, 'GGrep needle')
     vim.cmd('cd ' .. vim.fn.fnameescape(cwd))
-    vim.fn['fzf#vim#files'], vim.fn['fzf#vim#grep'] = real_files, real_grep
+    vim.fn['fzf#vim#files'], vim.fn['fzf#vim#grep'], vim.fn['fzf#vim#with_preview'] = real_files, real_grep, real_preview
     vim.fn.delete(repo, 'rf')
     assert(ok_files and ok_rg and ok_rg_upper and ok_ggrep,
       ':Files/:Rg/:RG/:GGrep must not raise')
     assert(calls[1] and calls[1].kind == 'files', ':Files must call fzf#vim#files (got ' .. vim.inspect(calls) .. ')')
     assert(calls[2] and calls[2].cmd and calls[2].cmd:find('rg --column', 1, true),
       ':Rg must call fzf#vim#grep with an rg command (got ' .. vim.inspect(calls) .. ')')
+    assert(preview_calls[2] and preview_calls[2].n == 3 and preview_calls[2][2] == 'right:50%' and preview_calls[2][3] == '?',
+      ':Rg must forward all 3 args (including "?" toggle key) to fzf#vim#with_preview (got ' .. vim.inspect(preview_calls[2]) .. ')')
     -- :RG passes the live-filter spec through fzf#vim#with_preview, so the
     -- recorded command is still the initial rg command.
     assert(calls[3] and calls[3].cmd and calls[3].cmd:find('rg --column', 1, true),
@@ -1078,10 +1100,6 @@ local function assertions()
       local fn = body:match('^call%s+([%w#_%.]+)')
       if fn then
         if vim.fn.exists('*' .. fn) == 1 then return nil end
-        -- vimspector (deferred, `for`-less) is only reachable after its plugin
-        -- loads, so accept a present autoload file as the resolution.
-        local prefix = fn:match('^([%w_]+)#')
-        if prefix and vim.fn.globpath(vim.o.runtimepath, 'autoload/' .. prefix .. '.vim') ~= '' then return nil end
         return 'call ' .. fn .. ' is not defined'
       end
       local word = body:match('^([%w!%?/%-]+)')
@@ -1124,9 +1142,9 @@ local function assertions()
       end
     end
     -- Leaf counts, so silent deletion fails even when every survivor resolves.
-    -- Read from lua/config/whichkey.lua today: T +terminal 8, a +actions 11,
-    -- d +debug 12, g +git 22, j +lsp 20, s +search 19, w +window 8.
-    local expected_counts = { T = 8, a = 11, d = 12, g = 22, j = 20, s = 19, w = 8 }
+    -- Read from lua/config/whichkey.lua today: T +terminal 8, a +actions 10,
+    -- g +git 22, j +lsp 19, s +search 18, w +window 8.
+    local expected_counts = { T = 8, a = 10, g = 22, j = 19, s = 18, w = 8 }
     local function count(t)
       local n = 0
       for _, v in pairs(t) do
@@ -1140,7 +1158,9 @@ local function assertions()
       assert(got[group] == want,
         'which-key group ' .. group .. ' must keep ' .. want .. ' leaves (got ' .. got[group] .. ')')
     end
-    assert(#leaves == 120, 'which-key tree must keep 120 leaves (got ' .. #leaves .. ')')
+    assert(vim.g.which_key_map.g.B[1] == ':CocCommand git.browserOpen',
+      'which-key g.B must use coc-git browserOpen')
+    assert(#leaves == 103, 'which-key tree must keep 103 leaves (got ' .. #leaves .. ')')
     assert(#missing == 0,
       'which-key leaf(s) resolve to nothing: ' .. table.concat(missing, ', ') ..
         ' -- add to expected_lazy with the reason if that plugin is intentionally lazy')
@@ -1247,8 +1267,6 @@ local function assertions()
   -- (5) Performance & modern Neovim 0.12 improvements.
   do
     assert(vim.g.loaded_netrw == 1 and vim.g.loaded_netrwPlugin == 1, 'netrw must stay disabled')
-    assert(vim.g.airline_highlighting_cache == 1, 'airline highlight cache must be enabled')
-    assert(not vim.tbl_contains(vim.g.airline_extensions, 'nvimlsp'), 'unused airline nvimlsp extension must be omitted')
     assert(type(vim.g.polyglot_disabled) == 'table'
         and vim.tbl_contains(vim.g.polyglot_disabled, 'autoindent')
         and vim.tbl_contains(vim.g.polyglot_disabled, 'sensible')
@@ -1319,15 +1337,15 @@ local function assertions()
     vim.cmd('silent! bwipeout! ' .. gc_buf)
     vim.fn.delete(gc_dir, 'rf')
 
-    -- Auto-mkdir on save + surgical whitespace trim.
+    -- Auto-mkdir on save + batched whitespace trim.
     local nested_dir = vim.fn.tempname() .. '_dir'
     local nested_file = nested_dir .. '/sub/file.txt'
     vim.cmd('silent! edit! ' .. vim.fn.fnameescape(nested_file))
-    vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'clean', 'trailing   ' })
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'clean', 'trailing   ', 'mid', 'also trailing\t ' })
     vim.cmd('silent write')
     assert(vim.fn.filereadable(nested_file) == 1, 'BufWritePre must auto-create parent directories')
-    assert(vim.deep_equal(vim.api.nvim_buf_get_lines(0, 0, -1, false), { 'clean', 'trailing' }),
-      'BufWritePre must trim trailing whitespace surgically')
+    assert(vim.deep_equal(vim.api.nvim_buf_get_lines(0, 0, -1, false), { 'clean', 'trailing', 'mid', 'also trailing' }),
+      'BufWritePre must trim trailing whitespace cleanly')
     vim.cmd('silent! bwipeout! ' .. vim.api.nvim_get_current_buf())
     vim.fn.delete(nested_dir, 'rf')
 

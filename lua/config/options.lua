@@ -32,6 +32,10 @@ opt.ignorecase = true
 opt.inccommand = 'split'
 opt.indentexpr = ''
 opt.laststatus = 2
+-- Static and expression-free on purpose: every `%{...}`/`%!` part is
+-- re-evaluated on each redraw, which measured ~0.35-0.5 ms per cursor move
+-- with vim-airline (see lua/config/plugins.lua).
+opt.statusline = '%<%f %h%m%r%w %=%y  %l:%c  %p%%'
 opt.mouse = 'a'
 -- Keep editor state in Neovim's state directory instead of the repository.
 -- Coc recommends disabling backup files because some language servers inspect
@@ -41,7 +45,9 @@ opt.writebackup = false
 opt.list = true
 opt.listchars = { tab = '| ', trail = '▫' }
 opt.expandtab = false
-opt.showmode = false
+-- vim-airline was the only mode indicator; the built-in cmdline display is
+-- free and adds no statusline expression.
+opt.showmode = true
 -- Mapping timeouts match master:general/settings.vim:38 (`set notimeout`) and
 -- :54 (`set ttimeoutlen=0`). 'timeout' off means a lone first key of a multi-key
 -- mapping (`z` of `zz`/`zx`/`z/`/`z;`, `<Space>` of the leader tree) waits for
@@ -86,6 +92,8 @@ opt.viewoptions = { 'cursor', 'folds', 'slash', 'unix' }
 opt.virtualedit = 'block'
 opt.wrap = true
 opt.showtabline = 2
+-- Empty 'tabline' uses the built-in renderer; airline's tabline function is gone.
+opt.tabline = ''
 opt.termguicolors = true
 -- 'confirm' is left at its default (off), as on master: `Q` (`:q`) and `:qa`
 -- must raise E37 on a modified buffer instead of stopping at an interactive
@@ -178,11 +186,21 @@ vim.api.nvim_create_autocmd('BufWritePre', {
       return
     end
     local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    local first_changed, last_changed
     for i, line in ipairs(lines) do
       local trimmed = line:gsub('%s+$', '')
       if trimmed ~= line then
-        vim.api.nvim_buf_set_lines(buf, i - 1, i, false, { trimmed })
+        lines[i] = trimmed
+        if not first_changed then first_changed = i end
+        last_changed = i
       end
+    end
+    if first_changed then
+      local slice = {}
+      for i = first_changed, last_changed do
+        slice[#slice + 1] = lines[i]
+      end
+      vim.api.nvim_buf_set_lines(buf, first_changed - 1, last_changed, false, slice)
     end
   end,
 })
@@ -217,7 +235,7 @@ vim.api.nvim_create_autocmd('VimResized', {
 vim.api.nvim_create_autocmd({ 'FocusGained', 'TermClose', 'TermLeave', 'BufEnter' }, {
   group = options_group,
   callback = function()
-    if vim.o.buftype ~= 'nofile' and vim.fn.getcmdwintype() == '' then
+    if vim.bo.buftype == '' and vim.fn.getcmdwintype() == '' then
       vim.cmd('silent! checktime')
     end
   end,

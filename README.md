@@ -45,7 +45,7 @@ plugin dir removed). If xtabline is wanted back, add the repo to
 The generated `_machine_specific.lua` file holds machine-dependent settings: the
 Python 3 provider and the Markdown browser. `init.lua` copies
 `default_configs/_machine_specific_default.lua` to it **once**, on the first run —
-the template probes candidate interpreters (`pythonnvim`, `/usr/bin/python3`,
+the template probes candidate interpreters (`/usr/bin/python3`,
 `exepath('python3')`) for a working `import pynvim` and writes a **static**
 `python3_host_prog` pin into the generated file. That file is then sourced as-is,
 so later starts do no probing at all; **delete `_machine_specific.lua` to re-run
@@ -61,8 +61,8 @@ smoke tests.
 ## Startup & Performance
 
 Measured on this machine (NVIM v0.12.6):
-- **Startup time** (`nvim --headless -u init.lua +qa`): **~50–60 ms** (down from ~105–128 ms; >2× faster by disabling unused built-ins/polyglot `ftdetect` bloat, omitting unused `nvimlsp` airline extension, deferring `vimspector`, `vim-easymotion`, `vim-floaterm`, `vim-sleuth`, `gpt.nvim`, and filetype-scoping `vimtex`, `bullets.vim`, `vim-closetag`, `emmet-vim`).
-- **Large buffer open (`:e` 5000 lines)**: **~10–15 ms** (down from ~49–56 ms) via a pure-LuaJIT indent detector (`lua/config/indent.lua`) replacing `vim-sleuth` auto-scanning, `synmaxcol=300`, `airline_highlighting_cache=1`, and a `BufReadPre`/`BufWinEnter` BigFile guard above 1.5 MB or 10,000 lines.
+- **Startup time** (`nvim --headless -u init.lua +qa`): **~50–60 ms** (down from ~105–128 ms; >2× faster by disabling unused built-ins/polyglot `ftdetect` bloat, deferring `vim-easymotion`, `vim-floaterm`, `gpt.nvim`, and filetype-scoping `vimtex`, `bullets.vim`, `vim-closetag`, `emmet-vim`).
+- **Large buffer open (`:e` 5000 lines)**: **~10–15 ms** (down from ~49–56 ms) via a pure-LuaJIT indent detector (`lua/config/indent.lua`) that replaces the old Vimscript auto-scanner, `synmaxcol=300`, and a `BufReadPre`/`BufWinEnter` BigFile guard above 1.5 MB or 10,000 lines.
 - **IME switching**: pure-Lua async `vim.system` hook (`lua/config/ime.lua`) replacing legacy Python-host `fcitx.vim`.
 - **Daily-use enhancements (zero shortcut changes)**: native `vim.hl.on_yank`, auto-mkdir on save, surgical trailing-whitespace trim, split-preserving `:BufDelete` (`<Space>q`), `smoothscroll`, `splitkeep='screen'`, `linematch:60` diffs, `rg` `grepprg`, fixed `CompileRunGcc()` (`gcc` for C, `-std=c++17`, `-cp` for Java, CWD-independent JS/Go, Lua & Rust support), rounded CoC floats + `clangd`, and restored `\f` (`:Autoformat`), `sw`/`sudowrite`, and `<Space>gp`/`<Space>gP`.
 
@@ -102,14 +102,10 @@ because its plugin file installs the insert-mode `<CR>` wrapper that expands a
 `nvim --headless --startuptime -u init.lua -c 'qa!'`, eager costs +3 ms wall
 median (82 ms vs 79 ms) and +2.6 ms internal median (72.7 ms vs 70.1 ms).
 
-Two settings shape startup: `g:airline_theme = 'gruvbox'` is pinned in
-`lua/config/plugin_settings.lua`, and airline extensions are whitelisted there so
-only the ones in use are sourced. The pin does **not** remove the second theme
-load: vim-airline itself dereferences `g:airline#themes#gruvbox#palette` while its
-plugin file is sourced and then `:runtime`s the same file inside `switch_theme`,
-so `--startuptime` shows two entries (≈0.70 ms + ≈0.64 ms). Removing the pin
-entirely yields one load, because airline then picks the theme matching
-`g:colors_name`; that behaviour was not adopted.
+The statusline is a static, expression-free string set in
+`lua/config/options.lua`; vim-airline is not used. Its `%!airline#statusline(1)`
+expression was re-evaluated on every redraw, measured at ~0.35–0.5 ms per cursor
+move.
 
 Plugins marked with vim-plug's `on=` are lazily loaded: the trigger command
 exists as a shim, and the first use of that command loads the plugin. This is a
@@ -126,8 +122,7 @@ and `:PlugClean` behave normally.
 - In Insert mode, `<Tab>` advances CoC completion; `<S-Tab>` goes back;
   `<C-Space>` requests completion; `<CR>` confirms it. `<C-j>`/`<C-k>` step
   forward/backward through the same completion list (plain recursive aliases of
-  `<C-n>`/`<C-p>`), so they keep working with or without CoC's popup; inside an
-  active UltiSnips snippet the buffer-local jump maps take over instead.
+  `<C-n>`/`<C-p>`), so they keep working with or without CoC's popup.
   Copilot is disabled by default; it now stays unloaded until you run
   `:Copilot setup` (or any `:Copilot` command), so no agent is spawned at startup.
 - Mapping timeouts now match the Vimscript branch exactly: `notimeout` +
@@ -146,8 +141,7 @@ and `:PlugClean` behave normally.
   the same keys leave terminal mode and navigate. Insert `<C-h>` also leaves
   Insert mode and navigates (Vimscript-branch parity); a plugin's buffer-local
   map still wins where it installs one (auto-pairs owns insert `<C-h>` as
-  delete-to-pair). Insert `<C-l>` is written for parity but is owned at runtime
-  by UltiSnips' snippet-expand map, exactly as on the Vimscript branch.
+  delete-to-pair). Insert `<C-l>` also leaves Insert mode and navigates.
 - Keys the Vimscript branch remapped are still remapped here, with the same
   right-hand side, in the same modes: `;` → `:`, `S` → `:w`, `Q` → `:q`,
   `U` → `:redo`, `H`/`L` → `0`/`$`, `W`/`B` → `5w`/`5b`, `K`/`J` → `5k`/`5j`
@@ -174,9 +168,6 @@ and `:PlugClean` behave normally.
 - Markdown preview is available after opening a Markdown buffer: `:MarkdownPreview`
   or `<Space>a` then `m`. Markdown trailing spaces are preserved for hard breaks;
   other filetypes have trailing whitespace trimmed on save.
-
-### For Python Debugger (via `vimspector`)
-- [ ] Install `debugpy` (`pip`)
 
 ### Config `Python` path
 - [ ] Well, make sure you have python

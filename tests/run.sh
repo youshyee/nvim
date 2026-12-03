@@ -6,7 +6,7 @@ INPUT=$(mktemp --suffix=.md)
 # when the session ends with an unnamed dirty buffer; remove it with the temp file.
 trap 'rm -f "$INPUT" "$ROOT/Untitled"' EXIT
 # `-c 'luafile'` instead of `-l`: script mode (`-l`) makes third-party
-# `expand('<afile>')` autocmds (vimspector BufNew, vim-bookmarks, polyglot)
+# `expand('<afile>')` autocmds (vim-bookmarks, polyglot)
 # raise E495/E5555, which never happens interactively. `-c` keeps the same
 # assertions without that artefact. tests/headless.lua exits non-zero on
 # failure via `cquit 1`.

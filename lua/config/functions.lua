@@ -12,8 +12,6 @@ local function current_stem()
 end
 
 local function python_executable()
-  local custom = vim.fn.exepath('pythonnvim')
-  if custom ~= '' then return custom end
   local configured = vim.g.python3_host_prog
   if type(configured) == 'string' and configured ~= '' then return configured end
   local python3 = vim.fn.exepath('python3')
@@ -42,8 +40,10 @@ function CompileRunGcc()
     terminal(string.format('g++ -std=c++17 -Wall %s -o %s && %s', shellescape(file), shellescape(stem), shellescape(stem)))
   elseif filetype == 'java' then
     terminal(string.format('javac %s && java -cp %s %s', shellescape(file), shellescape(dir), shellescape(vim.fn.expand('%:t:r'))))
-  elseif filetype == 'sh' or filetype == 'bash' or filetype == 'zsh' then
+  elseif filetype == 'sh' or filetype == 'bash' then
     terminal('bash ' .. shellescape(file))
+  elseif filetype == 'zsh' then
+    terminal('zsh ' .. shellescape(file))
   elseif filetype == 'python' then
     terminal(shellescape(python_executable()) .. ' ' .. shellescape(file))
   elseif filetype == 'html' then

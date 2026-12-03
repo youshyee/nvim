@@ -90,8 +90,7 @@
 	"git.changeRemovedSign.text": "▒",
 	"git.enableGlobalStatus": false,
 
-	//python right
-	"python.pythonPath":"/usr/bin/python3",
+	//python right (Pyright auto-detects the active conda/venv/PATH interpreter when unset)
 	"pyright.inlayHints.functionReturnTypes": false,
 	"pyright.inlayHints.variableTypes": false,
 	"html.format.enable": true,
@@ -101,21 +100,7 @@
 	"javascript.suggestionActions.enabled": true,
 	"json.format.enable": true,
 	"coc-actions.hideCursor": false,
-	"coc-actions.showActionKind": true,
-	//snippets
-	"snippets.ultisnips.enable": true,
-	"snippets.ultisnips.directories": [
-		"UltiSnips",
-		"~/.config/nvim/UltiSnips",
-		"~/.config/nvim/plugged/vim-snippets/UltiSnips"
-	],
-	// coc-sh in coc_global_extensions already manages bash-language-server;
-	// declare clangd here since it is installed locally on PATH.
-	"languageserver": {
-		"clangd": {
-			"command": "clangd",
-			"rootPatterns": ["compile_flags.txt", "compile_commands.json", ".git/"],
-			"filetypes": ["c", "cpp", "objc", "objcpp"]
-		}
-	}
+	"coc-actions.showActionKind": true
+	// coc-sh in coc_global_extensions already manages bash-language-server.
+	// clangd can be re-added under "languageserver" if installed on PATH.
 }

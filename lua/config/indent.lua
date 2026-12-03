@@ -1,6 +1,6 @@
--- Fast pure-LuaJIT indentation auto-detector (replaces vim-sleuth's startup/open overhead).
--- Respects Neovim's native .editorconfig and Vim modelines; :Sleuth remains
--- available on demand if heuristic neighbor-file guessing is ever needed.
+-- Fast pure-LuaJIT indentation auto-detector, the sole indentation detector.
+-- Replaces vim-sleuth-style neighbor-file heuristics while still respecting
+-- Neovim's native .editorconfig and Vim modelines.
 local indent_group = vim.api.nvim_create_augroup('youshyee_indent', { clear = true })
 
 local SKIP_FILETYPES = {
@@ -107,7 +107,7 @@ local function detect_indent(buf)
 
   if spaces >= 2 then
     local best_w, best_count = nil, 0
-    -- Prefer smaller width on an exact tie (matches vim-sleuth behavior).
+    -- Prefer the smaller width on an exact tie.
     for _, w in ipairs({ 2, 4, 8 }) do
       if widths[w] > best_count then
         best_w = w

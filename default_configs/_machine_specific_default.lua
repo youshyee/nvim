@@ -7,7 +7,7 @@
 -- loader cache measured 171 ms vs 74 ms.
 -- Only a candidate that can `import pynvim` is accepted: pinning exepath('python3')
 -- blindly picks up venvs without pynvim, which makes every Insert-mode keystroke
--- raise E5108 "Failed to load python3 host" and leaves UltiSnips dead.
+-- raise E5108 "Failed to load python3 host".
 
 local machine = vim.fn.stdpath('config') .. '/_machine_specific.lua'
 
@@ -15,7 +15,7 @@ local machine = vim.fn.stdpath('config') .. '/_machine_specific.lua'
 -- none of the code below, so this guard only matters if the template is sourced directly.
 if vim.g.python3_host_prog == nil then
   local found
-  for _, candidate in ipairs({ 'pythonnvim', '/usr/bin/python3', vim.fn.exepath('python3') }) do
+  for _, candidate in ipairs({ '/usr/bin/python3', vim.fn.exepath('python3') }) do
     local path = vim.fn.exepath(candidate)
     if path ~= '' then
       vim.fn.system({ path, '-c', 'import pynvim' })
