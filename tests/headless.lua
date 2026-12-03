@@ -112,7 +112,7 @@ local function assertions()
   -- A bare count cannot detect a swap. Pin the membership instead.
   local plugin_names = {
     'antovim', 'auto-pairs', 'bclose.vim', 'bullets.vim', 'coc.nvim', 'colorschemes',
-    'copilot.lua', 'emmet-vim', 'fzf', 'fzf.vim',
+    'copilot.vim', 'emmet-vim', 'fzf', 'fzf.vim',
     'gruvbox', 'markdown-preview.nvim', 'molokai', 'rainbow', 'ranger.vim', 'suda.vim',
     'tabular', 'tcomment_vim', 'tokyonight.nvim', 'undotree',
     'vim-autoformat', 'vim-bookmarks', 'vim-closetag', 'vim-deus', 'vim-devicons',
@@ -375,8 +375,6 @@ local function assertions()
   assert(vim.fn.exists(':GptRefine') == 2 and vim.fn.exists(':GptPromptRefine') == 2
     and vim.fn.exists(':GptComplete') == 2 and vim.fn.exists(':GptCancel') == 2,
     'Gpt user commands must be registered')
-  assert(vim.g.copilot_enabled == nil and vim.g.copilot_no_tab_map == nil,
-    'copilot.vim globals must be gone; copilot.lua owns its own state')
   assert(vim.fn.maparg('<Tab>', 'i', false, true).rhs == 'v:lua.CocTab()', 'Coc owns insert Tab')
 
   -- 'statusline' must stay static: `%{...}`/`%!...` parts are re-evaluated on
@@ -1248,20 +1246,14 @@ local function assertions()
     vim.g.table_mode_verbose = verbose
     vim.cmd('silent! bwipeout! ' .. buf)
   end
-  -- Copilot is copilot.lua: ghost text comes from its own LSP client, so there
-  -- is no <M-CR> shim to break and no VimEnter hook that must fire. Pin the
-  -- configuration that actually makes suggestions appear.
   do
-    local copilot_config = require('copilot.config')
-    assert(require('copilot').setup_done == true, 'copilot.lua setup must run at startup')
-    assert(copilot_config.suggestion.enabled == true, 'copilot suggestions must stay enabled')
-    assert(copilot_config.suggestion.auto_trigger == true,
-      'suggestion.auto_trigger must stay on: it is what makes ghost text appear without a keypress')
-    assert(copilot_config.suggestion.keymap.accept == '<M-CR>', 'accept must stay <M-CR>')
-    assert(copilot_config.filetypes.markdown == false and copilot_config.filetypes.tex == false,
-      'prose filetypes stay opted out')
-    assert(copilot_config.panel.enabled == false, 'panel stays disabled so <M-CR> means accept only')
-    assert(vim.g.loaded_copilot == nil, 'github/copilot.vim must not be loaded anymore')
+    assert(vim.g.loaded_copilot == 1, 'github/copilot.vim must load at startup')
+    assert(vim.fn.exists('#github_copilot#InsertEnter') == 1, 'Copilot must handle InsertEnter')
+    local accept = vim.fn.maparg('<M-CR>', 'i', false, true)
+    assert(accept.expr == 1 and accept.rhs == 'copilot#Accept("")', 'Alt-Enter accepts Copilot')
+    for _, ft in ipairs({ 'markdown', 'tex', 'csv' }) do
+      assert(vim.g.copilot_filetypes[ft] == false, 'Copilot must skip ' .. ft)
+    end
   end
 
   -- (5) Performance & modern Neovim 0.12 improvements.

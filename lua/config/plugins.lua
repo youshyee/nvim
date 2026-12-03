@@ -48,7 +48,7 @@ local plugins = {
   'gcmt/wildfire.vim',
   'tpope/vim-surround',
   'svermeulen/vim-subversive',
-  'zbirenbaum/copilot.lua',
+  'github/copilot.vim',
   'sheerun/vim-polyglot',
   'airblade/vim-rooter',
   'ajmwagar/vim-deus',

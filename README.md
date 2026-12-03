@@ -123,8 +123,8 @@ and `:PlugClean` behave normally.
   `<C-Space>` requests completion; `<CR>` confirms it. `<C-j>`/`<C-k>` step
   forward/backward through the same completion list (plain recursive aliases of
   `<C-n>`/`<C-p>`), so they keep working with or without CoC's popup.
-  Copilot is disabled by default; it now stays unloaded until you run
-  `:Copilot setup` (or any `:Copilot` command), so no agent is spawned at startup.
+  In Insert mode, `<M-CR>` accepts a GitHub Copilot suggestion; run
+  `:Copilot setup` once to authorize the agent.
 - Mapping timeouts now match the Vimscript branch exactly: `notimeout` +
   `ttimeout` + `ttimeoutlen=0`, with `timeoutlen=500` kept for the value which-key
   documents. The previous version of this tree had `timeout` on with
@@ -174,29 +174,10 @@ and `:PlugClean` behave normally.
 - [ ] See `_machine_specific.lua`
 
 ### setup copilot
-Copilot is lazily loaded (`on = 'Copilot'`), so no agent is spawned at startup.
-Run `:Copilot setup` (which loads the plugin) and activate the device.
-
-Suggestions are off until you enable them for the session: `g:copilot_enabled`
-is `false` and `g:copilot_no_tab_map` is `true` (Coc owns `<Tab>`), so the only
-accept key is `<M-CR>` in Insert mode. `:Copilot enable` turns completions on;
-`:Copilot disable` turns them off again; `:Copilot status` reports the state
-("Disabled globally by :Copilot disable" when off).
-
-The bundled agent (copilot.vim 1.38.0, `dist/language-server.js`, CommonJS:
-`require(` only, no `import`) could not start on this machine: node 22+ picks a
-bare `.js` file's module type from its *nearest* `package.json`, and the nearest
-one above `plugged/copilot.vim/dist/` is `~/package.json`, which declares
-`"type": "module"` (it belongs to `@hyperbrowser/agent`). Measured on node
-26.13.0 without a marker: the agent exits 1 with `ReferenceError: require is not
-defined in ES module scope` and `:Copilot status` reports "Process exited with
-status 1"; with the marker, `node dist/language-server.js --stdio` stays up and
-`:Copilot status` prints the enable state instead. `lua/config/plugin_settings.lua`
-therefore writes `plugged/copilot.vim/dist/package.json`
-(`{"type":"commonjs"}`) on startup when it is missing. That is a load fix only:
-it does not sign in or enable suggestions, and deleting `~/package.json`'s
-`"type"` field is not the alternative (it is there for that dependency), while
-`--experimental-default-type` no longer exists in node 26.
+GitHub’s `github/copilot.vim` loads at startup. Run `:Copilot setup` to sign in
+and `:Copilot status` to check readiness. Inline suggestions are enabled by
+default except in Markdown, TeX, and CSV files. In Insert mode, Alt-Enter
+accepts a suggestion and Tab advances CoC completion.
 
 #### vim-surround
 To add surround (`string` -> `"string"`):
